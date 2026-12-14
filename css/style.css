@@ -376,3 +376,32 @@ details.novo[open] summary { border-bottom: 1px solid var(--linha-suave); }
   #impressao td { padding: 6px 8px; border-bottom: 1px solid #ddd; }
   #impressao tr:nth-child(even) td { background: #f8f6f3; }
 }
+
+/* ---------- Administração ---------- */
+.rodape { display: grid; justify-items: center; gap: 6px; }
+.rodape-link {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 14px; border-radius: 999px;
+  font-size: 13px; letter-spacing: .12em; text-transform: uppercase; text-decoration: none;
+  color: var(--ouro); opacity: 1;
+}
+.rodape-link:hover { background: rgba(201, 169, 110, .12); }
+.dica-senha { margin: 0; text-align: center; font-size: 14px; color: var(--texto-2); }
+.titulo-admin { text-align: center; margin-bottom: 4px; }
+.login-admin { justify-content: flex-start; }
+.btn-admin { margin-top: 18px; }
+.usuarios { display: grid; gap: 12px; }
+.usuario.bloqueado { opacity: .7; border-style: dashed; }
+.usuario .cli-info strong { color: var(--creme); font-weight: 600; }
+details.acoes { margin-top: 12px; border-top: 1px solid var(--linha-suave); }
+details.acoes summary {
+  display: flex; align-items: center; min-height: 48px; cursor: pointer;
+  font-weight: 600; color: var(--ouro-claro); list-style: none;
+}
+details.acoes summary::-webkit-details-marker { display: none; }
+details.acoes summary::after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .2s; }
+details.acoes[open] summary::after { transform: rotate(-135deg); }
+details.acoes .form-grade { padding: 4px 0 14px; }
+.btn-mini.perigo { border-color: rgba(242, 154, 154, .5); color: var(--vermelho); }
+@media (min-width: 768px) { .usuarios { grid-template-columns: 1fr 1fr; align-items: start; } }
+@media (min-width: 1024px) { .login-admin { grid-template-columns: minmax(0, 520px); justify-content: center; } }

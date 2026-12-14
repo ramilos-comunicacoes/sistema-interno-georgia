@@ -35,6 +35,8 @@
   const variacao = (a, b) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null);
 
   let mesFiltro = mesAtual();
+  const eSuper = () => Boolean(usuario && usuario.papel === "superadmin");
+  const PAPEL_NOME = { superadmin: "Superadmin", admin: "Administração", equipe: "Equipe" };
 
   const ALT = "Geórgia Andrade — Advocacia e Consultoria Jurídica";
   const marca = (tam = "") => tam === "grande"
@@ -60,52 +62,58 @@
   const faixaDemo = () => API.modo === "demo"
     ? `<p class="faixa-demo">Modo demonstração: dados de exemplo, salvos só neste navegador.</p>` : "";
 
-  /* ---------- Login ---------- */
-  function telaLogin() {
+  /* ---------- Login (escritório e administração) ---------- */
+  function telaLogin(modoAdmin = false) {
     app.innerHTML = `
-      <main class="tela tela-login">
+      <main class="tela tela-login ${modoAdmin ? "login-admin" : ""}">
         <section class="login-topo">
           ${marca("grande")}
           <form class="login-form" novalidate>
+            ${modoAdmin ? `<h1 class="titulo-int titulo-admin">Painel de <em>administração</em></h1>` : ""}
             <label class="campo">
-              <span>E-mail</span>
-              <span class="campo-caixa">${icon("i-user")}<input name="email" type="email" inputmode="email" autocomplete="username" required></span>
+              <span>Login</span>
+              <span class="campo-caixa">${icon("i-user")}<input name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></span>
             </label>
             <label class="campo">
               <span>Senha</span>
               <span class="campo-caixa">${icon("i-lock")}<input name="senha" type="password" autocomplete="current-password" required></span>
             </label>
             <p class="form-erro" role="alert" hidden></p>
-            <button class="btn btn-ouro" type="submit">Entrar</button>
-            <button class="link-simples" type="button" data-esqueci>Esqueci minha senha</button>
-            <a class="btn btn-linha" href="https://wa.me/${esc(CFG.whatsapp || "")}" target="_blank" rel="noopener">${icon("i-message")}Contatar</a>
+            <button class="btn btn-ouro" type="submit">${modoAdmin ? "Entrar na administração" : "Entrar"}</button>
+            ${modoAdmin ? "" : `<a class="btn btn-linha" href="https://wa.me/${esc(CFG.whatsapp || "")}" target="_blank" rel="noopener">${icon("i-message")}Contatar</a>`}
+            <p class="dica-senha">Esqueceu a senha? Fale com a administração do escritório.</p>
           </form>
           ${faixaDemo()}
         </section>
+        ${modoAdmin ? "" : `
         <figure class="equipe">
           <img class="equipe-foto" src="assets/fotos/equipe.webp" width="1280" height="1600" alt="Equipe da Geórgia Andrade Advocacia" loading="lazy" decoding="async">
           <figcaption>Time GA</figcaption>
-        </figure>
-        <footer class="rodape">Geórgia Andrade · Advocacia e Consultoria Jurídica</footer>
+        </figure>`}
+        <footer class="rodape">
+          <span>Geórgia Andrade · Advocacia e Consultoria Jurídica</span>
+          ${modoAdmin
+            ? `<a class="rodape-link" href="#/login">${icon("i-arrow-left", "ic peq")}Painel do escritório</a>`
+            : `<a class="rodape-link" href="#/admin/login">${icon("i-shield", "ic peq")}Administração</a>`}
+        </footer>
       </main>`;
 
     const form = app.querySelector("form");
     const erro = form.querySelector(".form-erro");
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const email = form.email.value.trim(), senha = form.senha.value;
-      if (!email || !senha) { aviso(erro, "Preencha e-mail e senha."); return; }
+      const login = form.login.value.trim(), senha = form.senha.value;
+      if (!login || !senha) { aviso(erro, "Preencha login e senha."); return; }
       enviando(form, async () => {
-        await API.entrar(email, senha);
+        await API.entrar(login, senha);
         usuario = await API.sessao();
-        location.hash = "#/painel";
+        if (modoAdmin && (!usuario || usuario.papel !== "superadmin")) {
+          await API.sair();
+          usuario = null;
+          throw new Error("Este acesso não tem permissão de administração.");
+        }
+        location.hash = modoAdmin ? "#/admin" : "#/painel";
       });
-    });
-    form.querySelector("[data-esqueci]").addEventListener("click", async () => {
-      const email = form.email.value.trim();
-      if (!email) { aviso(erro, "Digite seu e-mail acima e toque de novo em “Esqueci minha senha”."); form.email.focus(); return; }
-      try { await API.recuperar(email); aviso(erro, "Enviamos um link para criar uma nova senha. Confira seu e-mail.", true); }
-      catch (e) { aviso(erro, e.message); }
     });
   }
 
@@ -160,6 +168,7 @@
             </section>`).join("")}
         </div>
         <p class="ola">${esc(usuario ? usuario.nome : "")}</p>
+        ${eSuper() ? `<a class="btn btn-linha btn-admin" href="#/admin">${icon("i-shield")}Gestão de acessos</a>` : ""}
         <button class="sair" type="button">${icon("i-logout", "ic peq")}Sair</button>
         ${faixaDemo()}
       </main>`;
@@ -392,7 +401,7 @@
   /* ---------- Comercial: metas ---------- */
   async function comMetas() {
     const area = interna("Metas", "comerciais", carregando());
-    const admin = usuario && usuario.papel === "admin";
+    const admin = usuario && ["admin", "superadmin"].includes(usuario.papel);
     const desenhar = async () => {
       area.innerHTML = abas("metas") + carregando();
       try {
@@ -682,9 +691,122 @@
       </article>`);
   }
 
+
+  /* ---------- Superadmin: gestão de acessos ---------- */
+  function telaAdmin() {
+    const area = interna("Gestão de", "acessos", carregando());
+    const quando = (iso) => iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "nunca entrou";
+    const desenhar = async () => {
+      area.innerHTML = carregando();
+      let lista = [];
+      try { lista = (await API.usuarios("listar")).usuarios; }
+      catch (e) { area.innerHTML = erroTela(e) + `<button class="btn btn-linha" type="button" data-tentar>Tentar de novo</button>`; area.querySelector("[data-tentar]").onclick = desenhar; return; }
+      area.innerHTML = `
+        <details class="card novo" ${lista.length <= 1 ? "open" : ""}>
+          <summary>${icon("i-user", "ic peq")}Novo acesso</summary>
+          <form class="form-grade" data-criar novalidate>
+            <label class="campo inteiro"><span>Nome do funcionário</span><span class="campo-caixa"><input name="nome" autocomplete="off" required></span></label>
+            <label class="campo"><span>Login</span><span class="campo-caixa"><input name="login" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex.: ana.lima" required></span></label>
+            <label class="campo"><span>Senha (mín. 8)</span><span class="campo-caixa"><input name="senha" type="text" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="8" required></span></label>
+            <label class="campo inteiro"><span>Tipo de acesso</span><span class="campo-caixa"><select name="papel">
+              <option value="equipe">Equipe — usa o painel</option>
+              <option value="admin">Administração — também cria metas e apaga registros</option>
+            </select></span></label>
+            <p class="form-erro inteiro" role="alert" hidden></p>
+            <button class="btn btn-ouro inteiro" type="submit">Criar acesso</button>
+          </form>
+        </details>
+        <p class="periodo">${lista.length} acesso${lista.length === 1 ? "" : "s"}</p>
+        <div class="usuarios">
+          ${lista.map((u) => `
+            <article class="card usuario ${u.bloqueado ? "bloqueado" : ""}" data-id="${esc(u.id)}">
+              <div class="contrato-cab">
+                <div><p class="cli-nome">${esc(u.nome || u.login)}</p><p class="cli-info">Login: <strong>${esc(u.login)}</strong></p></div>
+                <span class="selo ${u.bloqueado ? "" : "ok"}">${u.bloqueado ? "Bloqueado" : esc(PAPEL_NOME[u.papel] || u.papel)}</span>
+              </div>
+              <p class="cli-info">Último acesso: ${esc(quando(u.ultimo_acesso))}</p>
+              <details class="acoes">
+                <summary>Gerenciar</summary>
+                <form class="form-grade" data-editar novalidate>
+                  <label class="campo"><span>Nome</span><span class="campo-caixa"><input name="nome" value="${esc(u.nome)}" autocomplete="off"></span></label>
+                  ${u.eu ? "" : `<label class="campo"><span>Tipo de acesso</span><span class="campo-caixa"><select name="papel">
+                    <option value="equipe" ${u.papel === "equipe" ? "selected" : ""}>Equipe</option>
+                    <option value="admin" ${u.papel === "admin" ? "selected" : ""}>Administração</option>
+                  </select></span></label>`}
+                  <p class="form-erro inteiro" role="alert" hidden></p>
+                  <button class="btn-mini inteiro" type="submit">Salvar nome e tipo</button>
+                </form>
+                <form class="form-grade" data-senha novalidate>
+                  <label class="campo inteiro"><span>Nova senha (mín. 8)</span><span class="campo-caixa"><input name="senha" type="text" autocomplete="new-password" autocapitalize="none" spellcheck="false" minlength="8"></span></label>
+                  <p class="form-erro inteiro" role="alert" hidden></p>
+                  <button class="btn-mini inteiro" type="submit">Trocar senha</button>
+                </form>
+                ${u.eu ? "" : `
+                <div class="rel-acoes">
+                  <button class="btn-mini" type="button" data-acao="${u.bloqueado ? "desbloquear" : "bloquear"}">${u.bloqueado ? "Desbloquear" : "Bloquear"}</button>
+                  <button class="btn-mini perigo" type="button" data-acao="apagar">Remover</button>
+                </div>`}
+              </details>
+            </article>`).join("")}
+        </div>
+        <p class="nota">Senhas não ficam visíveis depois de salvas. Passe o login e a senha para o funcionário pessoalmente ou por mensagem privada.</p>`;
+
+      const criar = area.querySelector("[data-criar]");
+      criar.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const erro = criar.querySelector(".form-erro");
+        const login = criar.login.value.trim().toLowerCase();
+        if (!criar.nome.value.trim()) { aviso(erro, "Digite o nome."); return; }
+        if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(login)) { aviso(erro, "Login: de 3 a 30 letras minúsculas, números, ponto ou hífen, sem espaço nem acento."); return; }
+        if (criar.senha.value.length < 8) { aviso(erro, "A senha precisa ter pelo menos 8 caracteres."); return; }
+        enviando(criar, async () => {
+          await API.usuarios("criar", { nome: criar.nome.value.trim(), login, senha: criar.senha.value, papel: criar.papel.value });
+          await desenhar();
+          const ok = area.querySelector(".periodo");
+          if (ok) ok.textContent = `Acesso “${login}” criado.`;
+        });
+      });
+
+      area.querySelectorAll(".usuario").forEach((card) => {
+        const id = card.dataset.id;
+        const ed = card.querySelector("[data-editar]");
+        ed.addEventListener("submit", (e) => {
+          e.preventDefault();
+          enviando(ed, async () => {
+            await API.usuarios("editar", { id, nome: ed.nome.value.trim(), papel: ed.papel ? ed.papel.value : undefined });
+            await desenhar();
+          });
+        });
+        const se = card.querySelector("[data-senha]");
+        se.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const erro = se.querySelector(".form-erro");
+          if (se.senha.value.length < 8) { aviso(erro, "A senha precisa ter pelo menos 8 caracteres."); return; }
+          enviando(se, async () => {
+            await API.usuarios("senha", { id, senha: se.senha.value });
+            se.reset();
+            aviso(erro, "Senha trocada.", true);
+          });
+        });
+        card.querySelectorAll("[data-acao]").forEach((b) => b.addEventListener("click", async () => {
+          const acao = b.dataset.acao;
+          const nome = card.querySelector(".cli-nome").textContent;
+          if (acao === "apagar" && !confirm(`Remover o acesso de ${nome}? Isso não pode ser desfeito. Os clientes e contratos cadastrados continuam.`)) return;
+          if (acao === "bloquear" && !confirm(`Bloquear o acesso de ${nome}?`)) return;
+          b.disabled = true;
+          try { await API.usuarios(acao, { id }); await desenhar(); }
+          catch (err) { alert(err.message); b.disabled = false; }
+        }));
+      });
+    };
+    desenhar();
+  }
+
   /* ---------- Rotas ---------- */
   const rotas = {
-    "#/login": telaLogin,
+    "#/login": () => telaLogin(false),
+    "#/admin/login": () => telaLogin(true),
+    "#/admin": telaAdmin,
     "#/nova-senha": telaNovaSenha,
     "#/painel": telaPainel,
     "#/comercial/dashboard": comDashboard,
@@ -700,12 +822,14 @@
     let h = rotas[location.hash] ? location.hash : "";
     if (!usuario) usuario = await API.sessao().catch(() => null);
     if (usuario && pedirSenha) h = "#/nova-senha";
-    else if (!usuario) h = "#/login";
+    else if (!usuario) h = h.startsWith("#/admin") ? "#/admin/login" : "#/login";
+    else if (h === "#/admin/login") h = eSuper() ? "#/admin" : "#/painel";
+    else if (h === "#/admin" && !eSuper()) h = "#/painel";
     else if (!h || h === "#/login") h = "#/painel";
     if (h !== location.hash) history.replaceState(null, "", h);
     document.body.classList.remove("gaveta-aberta");
     rotas[h]();
-    document.body.dataset.tela = h.split("/")[1];
+    document.body.dataset.tela = h.slice(2).replace("/", "-");
     window.scrollTo(0, 0);
   }
 

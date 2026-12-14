@@ -14,7 +14,7 @@ Código: `github.com/ramilos-comunicacoes/sistema-interno-georgia`.
 3. Menu da esquerda, **SQL Editor** > **New query**. Cole todo o conteúdo de `supabase/schema.sql` e clique em **Run**. Deve aparecer "Success".
 4. **Authentication** > **Sign In / Providers** (ou *Providers*) > **Email**:
    - Desligue **Allow new users to sign up**. Assim, só entra quem você convidar.
-5. **Authentication** > **URL Configuration**:
+5. **Authentication** > **URL Configuration** (só usado em links de e-mail):
    - **Site URL:** o endereço do Netlify (passo 2), por exemplo `https://georgia-painel.netlify.app`.
    - Em **Redirect URLs**, adicione o mesmo endereço.
 6. **Project Settings** > **API** (ou *Data API* / *API Keys*): copie
@@ -34,24 +34,33 @@ Código: `github.com/ramilos-comunicacoes/sistema-interno-georgia`.
 
 Cada envio para a branch `main` no GitHub publica sozinho uma nova versão.
 
-## 3. Criar os acessos da equipe
+## 3. Liberar o site no Netlify
 
-1. No Supabase: **Authentication** > **Users** > **Add user** > **Send invitation**, com o e-mail da pessoa.
-2. A pessoa recebe o e-mail, clica no link, cria a senha e entra no painel.
-3. Para tornar a Dra. Geórgia administradora (pode criar metas e apagar registros),
-   rode no **SQL Editor**, trocando o e-mail:
+Se o endereço abrir uma tela de login do Netlify, a proteção por senha está ligada:
+Netlify > projeto > **Project configuration** > **Access & security** > **Visitor access** (ou *Site protection*) > **Configure** > escolha **No protection / Public** e salve.
 
-   ```sql
-   update public.perfis set papel = 'admin', nome = 'Dra. Geórgia'
-     where id = (select id from auth.users where email = 'EMAIL-DELA@exemplo.com');
-   ```
+## 4. Criar a superadmin (Dra. Geórgia)
 
-   Para dar nome aos outros usuários:
+1. Supabase > **Authentication** > **Users** > **Add user** > **Create new user**:
+   - **Email:** `georgia@acesso.georgiaandrade.com.br` (é só um identificador interno; nenhum e-mail é enviado)
+   - **Password:** a senha combinada para a superadmin
+   - Marque **Auto Confirm User** > **Create user**.
+2. **SQL Editor** > **New query** > cole todo o arquivo `supabase/migracao-002-superadmin.sql` > **Run**.
+   No resultado, a linha `georgia` deve aparecer com papel `superadmin`.
 
-   ```sql
-   update public.perfis set nome = 'Ana Lima'
-     where id = (select id from auth.users where email = 'ana@exemplo.com');
-   ```
+## 5. Publicar a função que cria os acessos
+
+1. Supabase > **Edge Functions** > **Deploy a new function** > **Via Editor**.
+2. Nome da função: `gerenciar-usuarios` (exatamente assim).
+3. Apague o código de exemplo, cole todo o arquivo `supabase/functions/gerenciar-usuarios/index.ts` e clique em **Deploy function**.
+4. Na função, abra **Details** (ou *Settings*) e **desligue "Enforce JWT verification" / "Verify JWT"**, depois salve.
+   A própria função confere se quem chama é a superadmin.
+
+## 6. Usar
+
+- Painel do escritório: entre com **login** e **senha** (ex.: `georgia`).
+- Administração: no rodapé da tela de login, botão **Administração**. Ali a superadmin cria os acessos dos funcionários (nome, login, senha e tipo), troca senhas, bloqueia e remove.
+- Tipos de acesso: **Equipe** (usa o painel), **Administração** (também cria metas e apaga registros) e **Superadmin** (também gerencia acessos).
 
 ## Avisos
 

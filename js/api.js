@@ -9,9 +9,15 @@
   const real = Boolean(C.supabaseUrl && C.supabaseAnonKey && window.supabase);
   const sb = real ? window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey) : null;
 
+  const emailDe = (login) => {
+    const l = String(login || "").trim().toLowerCase();
+    return l.includes("@") ? l : `${l}@${C.dominioLogin || "acesso.georgiaandrade.com.br"}`;
+  };
+
   const falha = (error) => { if (error) throw new Error(traduzir(error.message)); };
   function traduzir(m = "") {
-    if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos.";
+    if (/invalid login credentials/i.test(m)) return "Login ou senha incorretos.";
+    if (/banned/i.test(m)) return "Este acesso está bloqueado. Fale com a administração.";
     if (/email not confirmed/i.test(m)) return "Confirme o e-mail antes de entrar.";
     if (/row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";
     if (/failed to fetch|network/i.test(m)) return "Sem conexão com o servidor. Tente de novo.";
@@ -25,12 +31,23 @@
       const { data } = await sb.auth.getSession();
       const u = data.session && data.session.user;
       if (!u) return null;
-      const { data: p } = await sb.from("perfis").select("nome, papel").eq("id", u.id).maybeSingle();
-      return { email: u.email, nome: (p && p.nome) || u.email, papel: (p && p.papel) || "equipe", semPerfil: !p };
+      const { data: p } = await sb.from("perfis").select("*").eq("id", u.id).maybeSingle();
+      return { id: u.id, email: u.email, login: (p && p.login) || u.email.split("@")[0], nome: (p && p.nome) || u.email, papel: (p && p.papel) || "equipe", semPerfil: !p };
     },
-    async entrar(email, senha) {
-      const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+    async entrar(login, senha) {
+      const { error } = await sb.auth.signInWithPassword({ email: emailDe(login), password: senha });
       falha(error);
+    },
+    async usuarios(acao, dados = {}) {
+      const { data, error } = await sb.functions.invoke("gerenciar-usuarios", { body: { acao, ...dados } });
+      if (error) {
+        let msg = error.message;
+        try { const j = await error.context.json(); if (j && j.erro) msg = j.erro; } catch (e) { /* sem corpo */ }
+        if (/failed to send|fetch/i.test(msg)) msg = "A função de gerenciar usuários não respondeu. Confira se ela foi publicada no Supabase.";
+        throw new Error(msg);
+      }
+      if (data && data.erro) throw new Error(data.erro);
+      return data;
     },
     async sair() { await sb.auth.signOut(); },
     async recuperar(email) {
@@ -110,10 +127,30 @@
 
   const demo = {
     modo: "demo",
-    async sessao() { return sessionStorage.getItem(SES) ? { email: "demo", nome: "Modo demonstração", papel: "admin" } : null; },
-    async entrar(email, senha) {
-      if (!email || !senha) throw new Error("Preencha e-mail e senha.");
+    async sessao() { return sessionStorage.getItem(SES) ? { id: "demo", email: "demo", login: "georgia", nome: "Modo demonstração", papel: "superadmin" } : null; },
+    async entrar(login, senha) {
+      if (!login || !senha) throw new Error("Preencha login e senha.");
       sessionStorage.setItem(SES, "1");
+    },
+    async usuarios(acao, d = {}) {
+      const KU = "ga-demo-usuarios";
+      let us = JSON.parse(localStorage.getItem(KU) || "null") || [
+        { id: "demo", login: "georgia", nome: "Dra. Geórgia", papel: "superadmin", bloqueado: false, ultimo_acesso: new Date().toISOString(), eu: true },
+        { id: "u2", login: "ana.lima", nome: "Ana Lima", papel: "equipe", bloqueado: false, ultimo_acesso: null }
+      ];
+      const salvar = () => localStorage.setItem(KU, JSON.stringify(us));
+      const alvo = us.find((u) => u.id === d.id);
+      if (acao === "listar") return { usuarios: us };
+      if (acao === "criar") {
+        if (us.some((u) => u.login === d.login)) throw new Error("Esse login já existe.");
+        us.push({ id: "u" + Date.now(), login: d.login, nome: d.nome, papel: d.papel, bloqueado: false, ultimo_acesso: null });
+      }
+      if (acao === "editar" && alvo) { alvo.nome = d.nome; if (!alvo.eu) alvo.papel = d.papel; }
+      if (acao === "bloquear" && alvo) alvo.bloqueado = true;
+      if (acao === "desbloquear" && alvo) alvo.bloqueado = false;
+      if (acao === "apagar") us = us.filter((u) => u.id !== d.id);
+      salvar();
+      return { ok: true };
     },
     async sair() { sessionStorage.removeItem(SES); },
     async recuperar() { throw new Error("Disponível quando o banco estiver ligado."); },

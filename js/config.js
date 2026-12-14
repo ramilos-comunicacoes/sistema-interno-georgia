@@ -11,5 +11,7 @@
 window.GA_CONFIG = {
   supabaseUrl: "https://eizwgzhpqjzdldojnsvo.supabase.co",
   supabaseAnonKey: "sb_publishable_erWKwNsk2YeN1kdpQngmfg_eA8YzJAB",
-  whatsapp: "5588997166290"
+  whatsapp: "5588997166290",
+  // Logins sem "@" viram e-mails internos neste domínio (nenhum e-mail é enviado para eles).
+  dominioLogin: "acesso.georgiaandrade.com.br"
 };
