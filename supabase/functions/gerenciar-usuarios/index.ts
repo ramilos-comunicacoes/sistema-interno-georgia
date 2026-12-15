@@ -5,6 +5,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DOMINIO = "acesso.georgiaandrade.com.br";
 const PAPEIS = ["admin", "equipe"];
+const PERMISSOES = [
+  "dashboard", "clientes_ver", "clientes_editar", "clientes_apagar",
+  "contratos_ver", "contratos_editar", "contratos_apagar",
+  "metas_ver", "metas_editar", "relatorios", "marketing",
+];
+const limparPermissoes = (v: unknown) =>
+  Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && PERMISSOES.includes(x)))] : [];
+const texto = (v: unknown, max = 80) => String(v ?? "").trim().slice(0, max);
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -42,7 +50,7 @@ Deno.serve(async (req) => {
     case "listar": {
       const { data, error } = await sb.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (error) return erro(error.message, 500);
-      const { data: perfis } = await sb.from("perfis").select("id, nome, papel, login");
+      const { data: perfis } = await sb.from("perfis").select("id, nome, papel, login, cargo, permissoes");
       const porId = new Map((perfis || []).map((p) => [p.id, p]));
       const agora = Date.now();
       const usuarios = data.users.map((u) => {
@@ -53,6 +61,8 @@ Deno.serve(async (req) => {
           email: u.email,
           nome: p?.nome || "",
           papel: p?.papel || "sem perfil",
+          cargo: p?.cargo || "",
+          permissoes: p?.papel === "superadmin" ? PERMISSOES : (p?.permissoes || []),
           bloqueado: Boolean(u.banned_until && new Date(u.banned_until).getTime() > agora),
           ultimo_acesso: u.last_sign_in_at,
           criado_em: u.created_at,
@@ -64,8 +74,10 @@ Deno.serve(async (req) => {
 
     case "criar": {
       const login = String(corpo.login || "").trim().toLowerCase();
-      const nome = String(corpo.nome || "").trim();
+      const nome = texto(corpo.nome);
+      const cargo = texto(corpo.cargo, 60) || null;
       const papel = String(corpo.papel || "equipe");
+      const permissoes = limparPermissoes(corpo.permissoes);
       if (!nome) return erro("Digite o nome.");
       if (!loginValido(login)) return erro("Login: de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaço nem acento.");
       if (!senhaValida(corpo.senha)) return erro("A senha precisa ter pelo menos 8 caracteres.");
@@ -79,7 +91,7 @@ Deno.serve(async (req) => {
         user_metadata: { nome, login },
       });
       if (error) return erro(/already/i.test(error.message) ? "Esse login já existe." : error.message);
-      const { error: e2 } = await sb.from("perfis").upsert({ id: data.user.id, nome, login, papel });
+      const { error: e2 } = await sb.from("perfis").upsert({ id: data.user.id, nome, login, papel, cargo, permissoes });
       if (e2) return erro(e2.message, 500);
       return resposta({ ok: true });
     }
@@ -93,15 +105,17 @@ Deno.serve(async (req) => {
 
     case "editar": {
       if (!id) return erro("Usuário não informado.");
-      const nome = String(corpo.nome || "").trim();
+      const nome = texto(corpo.nome);
+      const cargo = texto(corpo.cargo, 60) || null;
       const papel = String(corpo.papel || "");
       if (!nome) return erro("Digite o nome.");
       if (id === quem.user.id) {
-        const { error } = await sb.from("perfis").update({ nome }).eq("id", id);
+        const { error } = await sb.from("perfis").update({ nome, cargo }).eq("id", id);
         return error ? erro(error.message) : resposta({ ok: true });
       }
       if (!PAPEIS.includes(papel)) return erro("Tipo de acesso inválido.");
-      const { error } = await sb.from("perfis").update({ nome, papel }).eq("id", id);
+      const permissoes = limparPermissoes(corpo.permissoes);
+      const { error } = await sb.from("perfis").update({ nome, cargo, papel, permissoes }).eq("id", id);
       return error ? erro(error.message) : resposta({ ok: true });
     }
 

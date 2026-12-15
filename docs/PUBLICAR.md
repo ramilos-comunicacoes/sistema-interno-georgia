@@ -67,3 +67,9 @@ Netlify > projeto > **Project configuration** > **Access & security** > **Visito
 - O plano grátis do Supabase **pausa o projeto após 7 dias sem nenhum acesso**. Os dados não se perdem; basta entrar no Supabase e clicar em **Restore**. Com uso diário do painel, isso não acontece.
 - Faça uma cópia dos dados de tempos em tempos: os relatórios em Excel da tela **Relatórios** servem para isso.
 - Domínio próprio (ex.: `painel.georgiaandrade.com.br`): Netlify > **Domain management** > **Add a domain**. O domínio é comprado à parte (Registro.br).
+
+## Atualização 003 — previdenciário e permissões
+
+- Rode `supabase/migracao-003-previdenciario-permissoes.sql` no SQL Editor (já aplicada em 14/12/2026).
+- Publique de novo a função `gerenciar-usuarios` (já publicada, versão 2).
+- Cada acesso agora tem permissões próprias, escolhidas pela superadmin em Gestão de acessos. As regras valem também no banco (RLS), não só na tela.
