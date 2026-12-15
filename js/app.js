@@ -1132,6 +1132,7 @@
     rotas[h].tela();
     UI.aprimorar(app);
     document.body.dataset.tela = h.slice(2).replace("/", "-");
+    document.body.classList.toggle("sem-rolagem", ["#/login", "#/admin/login", "#/nova-senha"].includes(h));
     window.scrollTo(0, 0);
     fecharSplash();
   }

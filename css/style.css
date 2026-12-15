@@ -787,3 +787,33 @@ dialog.modal.saindo .modal-caixa { transform: translateY(30px); opacity: 0; tran
 @media (max-height: 600px) and (orientation: portrait) {
   .login .faixa-demo { display: none; }
 }
+
+/* Login travado na altura da tela: sem rolagem nem "puxar" a página no celular */
+html:has(body.sem-rolagem), body.sem-rolagem { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body.sem-rolagem #app { height: 100%; }
+body.sem-rolagem .login {
+  height: 100vh; height: -webkit-fill-available; height: 100dvh;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  gap: clamp(4px, 1.6vh, 14px);
+  padding-top: max(clamp(8px, 2.5vh, 20px), env(safe-area-inset-top));
+  padding-bottom: max(clamp(6px, 1.5vh, 14px), env(safe-area-inset-bottom));
+}
+body.sem-rolagem .login-cartao { gap: clamp(10px, 2.4vh, 20px); padding-top: clamp(14px, 3.6vh, 32px); padding-bottom: clamp(12px, 3vh, 26px); }
+body.sem-rolagem .login-cartao .marca-vertical { width: min(78%, 250px, 34vh); }
+body.sem-rolagem .login-form { gap: clamp(8px, 1.7vh, 14px); }
+body.sem-rolagem .login .campo { gap: clamp(3px, .8vh, 7px); }
+body.sem-rolagem .login .campo-caixa, body.sem-rolagem .login-form .btn { min-height: clamp(44px, 6.4vh, 50px); }
+body.sem-rolagem .login .campo-caixa input { min-height: 40px; }
+body.sem-rolagem .rodape-link { min-height: 44px; }
+@media (orientation: landscape) and (max-height: 600px) {
+  body.sem-rolagem .login-cartao .marca-vertical { width: min(100%, 230px, 52vh); }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  body.sem-rolagem .dica-senha { display: none; }
+  body.sem-rolagem .login-form { gap: 6px; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  body.sem-rolagem .login { gap: 0; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: max(2px, env(safe-area-inset-bottom)); }
+  body.sem-rolagem .login-cartao { padding-top: 10px; padding-bottom: 10px; }
+  body.sem-rolagem .rodape-link { min-height: 38px; }
+}
