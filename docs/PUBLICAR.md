@@ -79,3 +79,10 @@ Netlify > projeto > **Project configuration** > **Access & security** > **Visito
 1. No Supabase, SQL Editor: rodar `supabase/migracao-004-protocolos-documentos.sql` (cria as tabelas `protocolos` e `documentos`, a pasta privada de arquivos `documentos` com limite de 20 MB e as 5 permissões novas; Gestão e superadmin recebem todas).
 2. Publicar de novo a função `gerenciar-usuarios` (lista de permissões atualizada).
 3. Novas telas: `#/protocolos` (prazos com alerta de 7 dias), `#/documentos` (procedimentos e modelos para baixar) e `#/contratos/gerais` (todos os contratos com filtros).
+
+## Atualização 005 — Unidade, valor da causa e importação das planilhas de 2026
+
+1. SQL Editor: rodar `supabase/migracao-005-unidade-importacao.sql` (já aplicada em 16/12/2026). Cria `unidade` em contratos e protocolos, `valor_causa` e `data_resultado` em protocolos e a coluna `importado`, que marca o que veio das planilhas.
+2. Importação feita em 16/12/2026 a partir de CONSULTORIAS 2026, CONTRATOS COMERCIAL 2026, PROTOCOLOS DO ANO 2026, Controle de Protocolos Judiciais e Controle de Processos Concedidos e Indeferidos: 826 clientes, 598 contratos e 658 protocolos. As planilhas e o script de importação não ficam no repositório (dados de clientes).
+3. Para desfazer só a importação (apaga o que veio das planilhas, nada lançado pelo painel):
+   `delete from public.protocolos where importado is not null; delete from public.contratos where importado is not null; delete from public.clientes where importado is not null;`

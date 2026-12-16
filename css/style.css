@@ -878,10 +878,16 @@ body.sem-rolagem .rodape-link { min-height: 44px; }
 @media (min-width: 600px) {
   .protocolos, .docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .protocolos .mais, .protocolos .estado-vazio, .docs .estado-vazio, .contratos .mais { grid-column: 1 / -1; }
-  .filtros-4 { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+  .filtros-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros-4 .f-busca { grid-column: 1 / -1; }
   .filtros-busca { grid-template-columns: minmax(0, 420px); }
 }
 @media (min-width: 1024px) {
   .protocolos, .docs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (hover: none) { .protocolo:hover, .doc:hover { transform: none; } }
+
+@media (min-width: 1024px) {
+  .filtros-4 { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); }
+  .filtros-4 .f-busca { grid-column: auto; }
+}

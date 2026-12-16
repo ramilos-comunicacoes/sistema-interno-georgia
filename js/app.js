@@ -57,6 +57,7 @@
   /* ---------- Peças de formulário ---------- */
   const opts = (lista, atual, vazio) =>
     (vazio != null ? `<option value="">${esc(vazio)}</option>` : "") +
+    (atual != null && atual !== "" && !lista.some((o) => String(Array.isArray(o) ? o[0] : o) === String(atual)) ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : "") +
     lista.map((o) => {
       const [v, r] = Array.isArray(o) ? o : [o, o];
       return `<option value="${esc(v)}" ${String(v) === String(atual == null ? "" : atual) ? "selected" : ""}>${esc(r)}</option>`;
@@ -723,13 +724,13 @@
     } },
     { id: "todos-contratos", titulo: "Contratos gerais", desc: "Todos os contratos do escritório", async dados() {
       const cs = await API.contratos();
-      return [["Data", "Cliente", "Benefício", "Honorário", "Valor", "%", "Vendedor", "Origem", "Pós-venda"],
-        cs.map((c) => [dataBR(c.data), c.cliente_nome, c.area, c.tipo_honorario, brl2(c.valor), c.percentual == null ? "" : c.percentual + "%", c.vendedor, c.origem, c.pos_venda])];
+      return [["Data", "Cliente", "Benefício", "Honorário", "Valor", "%", "Vendedor", "Origem", "Unidade", "Pós-venda", "Observações"],
+        cs.map((c) => [dataBR(c.data), c.cliente_nome, c.area, c.tipo_honorario, brl2(c.valor), c.percentual == null ? "" : c.percentual + "%", c.vendedor, c.origem, c.unidade, c.pos_venda, c.observacoes])];
     }, pode: "contratos_ver" },
     { id: "protocolos", titulo: "Protocolos", desc: "Requerimentos, situação e prazos", async dados() {
       const ps = await API.protocolos();
-      return [["Data", "Cliente", "Número", "Órgão", "Serviço", "Situação", "Prazo", "Responsável"],
-        ps.map((p) => [dataBR(p.data_protocolo), p.cliente_nome, p.numero, p.orgao, p.servico, p.situacao, dataBR(p.prazo), p.responsavel])];
+      return [["Data", "Cliente", "Número", "Órgão", "Serviço", "Unidade", "Situação", "Resultado em", "Prazo", "Valor da causa", "Responsável", "Observações"],
+        ps.map((p) => [dataBR(p.data_protocolo), p.cliente_nome, p.numero, p.orgao, p.servico, p.unidade, p.situacao, dataBR(p.data_resultado), dataBR(p.prazo), p.valor_causa ? brl2(p.valor_causa) : "", p.responsavel, p.observacoes])];
     }, pode: "protocolos_ver" },
     { id: "mensal", titulo: "Resultados mensais do ano", desc: "Contratos e valor mês a mês", async dados() {
       const a = mesFiltro.slice(0, 4); const cs = await API.contratos(`${a}-01-01`, `${a}-12-31`);
@@ -813,6 +814,7 @@
               <datalist id="lista-vend2">${vendedores.map((v) => `<option value="${esc(v)}">`).join("")}</datalist>
               ${campoSel("Origem", "origem", opts(D.origens, c.origem, "Selecione"))}
               ${campoSel("Pós-venda", "pos_venda", opts(D.posVenda, c.pos_venda))}
+              ${campoSel("Unidade", "unidade", opts(D.unidades, c.unidade, "Selecione"))}
               <label class="campo inteiro"><span class="campo-rot">Observações</span><span class="campo-caixa area-texto"><textarea name="observacoes" rows="2" maxlength="2000">${esc(c.observacoes || "")}</textarea></span></label>
             </div>
           </fieldset>
@@ -856,7 +858,7 @@
       const dados = {
         data: f.data.value, cliente_id: cli ? cli.id : null, cliente_nome: cli ? cli.nome : c.cliente_nome,
         area: vazioNull(f.area.value), tipo_honorario: f.tipo_honorario.value, valor, percentual,
-        vendedor: vazioNull(f.vendedor.value), origem: vazioNull(f.origem.value), pos_venda: f.pos_venda.value,
+        vendedor: vazioNull(f.vendedor.value), origem: vazioNull(f.origem.value), pos_venda: f.pos_venda.value, unidade: vazioNull(f.unidade.value),
         observacoes: vazioNull(f.observacoes.value)
       };
       enviando(salvar, erro, async () => {
@@ -874,7 +876,7 @@
                 <button class="cli-abrir" type="button" aria-label="Abrir contrato de ${esc(c.cliente_nome)}"></button>
                 <div class="contrato-cab"><p class="cli-nome">${esc(c.cliente_nome)}</p><span class="valor">${brl2(c.valor)}</span></div>
                 <p class="cli-ben">${esc(c.area || "Benefício não informado")}</p>
-                <p class="cli-info">${dataBR(c.data)}${c.vendedor ? " · " + esc(c.vendedor) : ""}${c.origem ? " · " + esc(c.origem) : ""}</p>
+                <p class="cli-info">${dataBR(c.data)}${c.vendedor ? " · " + esc(c.vendedor) : ""}${c.origem ? " · " + esc(c.origem) : ""}${c.unidade ? " · " + esc(c.unidade) : ""}</p>
                 <p class="cli-info">${esc(c.tipo_honorario || "")}${c.percentual != null ? ` · ${String(c.percentual).replace(".", ",")}% dos atrasados` : ""}</p>
                 <span class="selo ${c.pos_venda === "Feito" ? "c-ok" : c.pos_venda === "Pendente" ? "c-alerta" : "c-info"}">Pós-venda: ${esc(c.pos_venda)}</span>
               </article>`;
@@ -887,12 +889,12 @@
       acoes: pode("contratos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-plus", "ic peq")}Novo contrato</button>` : ""
     });
     let lista = [], clientes = [], vendedores = [], limite = 30;
-    const f = { pos: "", busca: "", ano: "", ben: "" };
+    const f = { pos: "", busca: "", ano: "", ben: "", un: "" };
     const carregarClientes = async () => { try { clientes = await API.clientes(); } catch { clientes = []; } };
 
     function filtrados() {
       const t = UI.semAcento(f.busca);
-      return lista.filter((c) => (!f.pos || c.pos_venda === f.pos) && (!f.ano || c.data.startsWith(f.ano)) && (!f.ben || c.area === f.ben) &&
+      return lista.filter((c) => (!f.pos || c.pos_venda === f.pos) && (!f.ano || c.data.startsWith(f.ano)) && (!f.ben || c.area === f.ben) && (!f.un || c.unidade === f.un) &&
         (!t || UI.semAcento(c.cliente_nome).includes(t) || UI.semAcento(c.vendedor).includes(t)));
     }
     function renderLista() {
@@ -924,12 +926,13 @@
               ${campoSel("Ano", "f_ano", opts(anos, f.ano, "Todos os anos"))}
               ${campoSel("Benefício", "f_ben", opts(D.beneficios, f.ben, "Todos"))}
               ${campoSel("Pós-venda", "f_pos", opts(D.posVenda, f.pos, "Todos"))}
+              ${campoSel("Unidade", "f_un", opts(D.unidades, f.un, "Todas"))}
             </div>` : `<div class="filtros filtros-linha">${campoSel("Pós-venda", "f_pos", opts(D.posVenda, f.pos, "Todos"))}</div>`}
           <div class="contratos"></div>`;
         UI.aprimorar(area);
         if (!gerais) ligarMes(area, desenhar);
         const liga = (sel, k, ev = "change") => { const el = area.querySelector(sel); if (el) el.addEventListener(ev, (e) => { f[k] = e.target.value; limite = 30; renderLista(); }); };
-        liga('[name="f_pos"]', "pos"); liga('[name="f_ano"]', "ano"); liga('[name="f_ben"]', "ben"); liga("[data-busca]", "busca", "input");
+        liga('[name="f_pos"]', "pos"); liga('[name="f_ano"]', "ano"); liga('[name="f_ben"]', "ben"); liga('[name="f_un"]', "un"); liga("[data-busca]", "busca", "input");
         area.querySelector(".contratos").addEventListener("click", (e) => {
           if (e.target.closest("[data-mais]")) { limite += 30; renderLista(); return; }
           const card = e.target.closest(".contrato");
@@ -978,6 +981,8 @@
               ${campo("Data do protocolo *", `<input name="data_protocolo" type="date" value="${esc(p.data_protocolo)}" max="${hojeISO()}" required>`)}
               ${campoSel("Órgão", "orgao", opts(D.orgaos, p.orgao))}
               ${campoSel("Serviço / benefício", "servico", opts(D.beneficios, p.servico, "Selecione"))}
+              ${campoSel("Unidade", "unidade", opts(D.unidades, p.unidade, "Selecione"))}
+              ${campo("Valor da causa (R$)", inp("valor_causa", p.valor_causa != null ? brl2(p.valor_causa).replace("R$", "").trim() : "", 'inputmode="numeric" data-mascara="moeda" placeholder="0,00"'), { dica: "Para ações judiciais." })}
             </div>
           </fieldset>
           <fieldset class="secao" ${editar ? "" : "disabled"}>
@@ -985,6 +990,7 @@
             <div class="grade">
               ${campoSel("Situação", "situacao", opts(D.situacoesProtocolo.map((s) => s.nome), p.situacao))}
               ${campo("Prazo (exigência, perícia, audiência)", `<input name="prazo" type="date" value="${esc(p.prazo || "")}">`, { dica: "Fica em destaque quando faltar 7 dias ou menos." })}
+              ${campo("Data do resultado", `<input name="data_resultado" type="date" value="${esc(p.data_resultado || "")}">`)}
               ${campo("Responsável", inp("responsavel", p.responsavel, 'maxlength="80"'))}
               <label class="campo inteiro"><span class="campo-rot">Observações</span><span class="campo-caixa area-texto"><textarea name="observacoes" rows="3" maxlength="2000">${esc(p.observacoes || "")}</textarea></span></label>
             </div>
@@ -999,6 +1005,7 @@
     });
     const f = m.el.querySelector("form"), erro = f.querySelector(".form-erro");
     m.el.querySelector("[data-cancelar]").addEventListener("click", m.fechar);
+    UI.aplicarMascaras(f);
     if (f.cliente) f.cliente.addEventListener("change", () => {
       const cli = clientes.find((x) => String(x.id) === f.cliente.value);
       if (cli && !f.servico.value && cli.area) { f.servico.value = cli.area; f.servico._atualizar && f.servico._atualizar(); }
@@ -1017,6 +1024,8 @@
         cliente_id: cli ? cli.id : null, cliente_nome: cli ? cli.nome : p.cliente_nome,
         numero: vazioNull(f.numero.value), data_protocolo: f.data_protocolo.value, orgao: vazioNull(f.orgao.value),
         servico: vazioNull(f.servico.value), situacao: f.situacao.value, prazo: vazioNull(f.prazo.value),
+        unidade: vazioNull(f.unidade.value), data_resultado: vazioNull(f.data_resultado.value),
+        valor_causa: f.valor_causa.value.trim() ? UI.lerMoeda(f.valor_causa.value) : null,
         responsavel: vazioNull(f.responsavel.value), observacoes: vazioNull(f.observacoes.value)
       };
       enviando(salvar, erro, async () => {
@@ -1032,7 +1041,7 @@
       acoes: pode("protocolos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-plus", "ic peq")}Novo protocolo</button>` : ""
     });
     let lista = [], clientes = [], limite = 30;
-    const f = { busca: "", sit: "", org: "", vista: "andamento" };
+    const f = { busca: "", sit: "", org: "", un: "", vista: "andamento" };
     const carregarClientes = async () => { try { clientes = await API.clientes(); } catch { clientes = []; } };
     const peso = (p) => (p.prazo && !ENCERRADAS.includes(p.situacao) ? diasAte(p.prazo) : 99999);
 
@@ -1044,7 +1053,7 @@
     }
     function filtrados() {
       const t = UI.semAcento(f.busca), dg = UI.digitos(f.busca);
-      return lista.filter((p) => naVista(p) && (!f.sit || p.situacao === f.sit) && (!f.org || p.orgao === f.org) &&
+      return lista.filter((p) => naVista(p) && (!f.sit || p.situacao === f.sit) && (!f.org || p.orgao === f.org) && (!f.un || p.unidade === f.un) &&
         (!t || UI.semAcento(p.cliente_nome).includes(t) || (dg && UI.digitos(p.numero).includes(dg))))
         .sort((a, b) => peso(a) - peso(b) || (b.data_protocolo > a.data_protocolo ? 1 : -1));
     }
@@ -1057,7 +1066,9 @@
           <button class="cli-abrir" type="button" aria-label="Abrir protocolo de ${esc(p.cliente_nome)}"></button>
           <div class="contrato-cab"><p class="cli-nome">${esc(p.cliente_nome)}</p><span class="selo c-${corSituacao(p.situacao)}">${esc(p.situacao)}</span></div>
           <p class="cli-ben">${esc(p.servico || "Serviço não informado")}</p>
-          <p class="cli-info">${p.numero ? `Nº <strong>${esc(p.numero)}</strong> · ` : ""}${esc(p.orgao || "")} · ${dataBR(p.data_protocolo)}${p.responsavel ? " · " + esc(p.responsavel) : ""}</p>
+          <p class="cli-info">${p.numero ? `Nº <strong>${esc(p.numero)}</strong> · ` : ""}${esc(p.orgao || "")} · ${dataBR(p.data_protocolo)}${p.responsavel ? " · " + esc(p.responsavel) : ""}${p.unidade ? " · " + esc(p.unidade) : ""}</p>
+          ${p.valor_causa ? `<p class="cli-info">Valor da causa: ${brl2(p.valor_causa)}</p>` : ""}
+          ${p.data_resultado && ENCERRADAS.includes(p.situacao) ? `<p class="cli-info">Resultado em ${dataBR(p.data_resultado)}</p>` : ""}
           ${seloPrazo(p)}
         </article>`).join("") + (vis.length > limite ? `<button class="btn btn-linha mais" type="button" data-mais>Mostrar mais (${vis.length - limite})</button>` : "")
         : `<div class="card estado-vazio">${icon("i-clipboard")}<p>${lista.length ? "Nenhum protocolo nesta visão." : "Nenhum protocolo lançado ainda."}</p></div>`;
@@ -1079,10 +1090,11 @@
             <div class="card resumo-item ${vencidos.length ? "destaque-erro" : ""}"><small>Prazos vencidos</small><strong>${vencidos.length}</strong></div>
           </div>
           <nav class="abas" aria-label="Visão">${vistas.map(([k, r]) => `<a href="#/protocolos" data-vista="${k}" ${f.vista === k ? 'aria-current="page"' : ""}>${r}</a>`).join("")}</nav>
-          <div class="filtros card">
+          <div class="filtros filtros-4 card">
             ${campo("Buscar", `${icon("i-search")}<input type="search" data-busca placeholder="Cliente ou número do protocolo" value="${esc(f.busca)}">`, { cls: "f-busca" })}
             ${campoSel("Situação", "f_sit", opts(D.situacoesProtocolo.map((s) => s.nome), f.sit, "Todas"))}
             ${campoSel("Órgão", "f_org", opts(D.orgaos, f.org, "Todos"))}
+            ${campoSel("Unidade", "f_un", opts(D.unidades, f.un, "Todas"))}
           </div>
           <p class="periodo" data-total></p>
           <div class="protocolos"></div>`;
@@ -1095,6 +1107,7 @@
         area.querySelector("[data-busca]").addEventListener("input", (e) => { f.busca = e.target.value; limite = 30; renderLista(); });
         area.querySelector('[name="f_sit"]').addEventListener("change", (e) => { f.sit = e.target.value; renderLista(); });
         area.querySelector('[name="f_org"]').addEventListener("change", (e) => { f.org = e.target.value; renderLista(); });
+        area.querySelector('[name="f_un"]').addEventListener("change", (e) => { f.un = e.target.value; renderLista(); });
         area.querySelector(".protocolos").addEventListener("click", (e) => {
           if (e.target.closest("[data-mais]")) { limite += 30; renderLista(); return; }
           const card = e.target.closest(".protocolo");

@@ -52,9 +52,11 @@ window.GA_DATA = {
     "BPC/LOAS — Pessoa com deficiência",
     "Pensão por morte",
     "Salário-maternidade",
+    "Salário-maternidade rural",
     "Auxílio-reclusão",
     "Revisão de benefício",
     "Planejamento previdenciário",
+    "Curatela / interdição",
     "Outro"
   ],
 
@@ -86,7 +88,8 @@ window.GA_DATA = {
   ],
   categoriasDoc: ["Procedimentos do escritório", "Modelos de contrato", "Procurações e declarações", "Checklists de documentos", "Outros"],
 
-  origens: ["Indicação", "Tráfego pago", "Google", "Instagram", "Site", "WhatsApp", "Presencial", "Parceiro", "Outra"],
+  origens: ["Indicação", "Tráfego pago", "IA", "Escritório", "Google", "Instagram", "Site", "WhatsApp", "Presencial", "Parceiro", "Outra"],
+  unidades: ["Tianguá", "Ibiapina", "São Benedito"],
   honorarios: ["Valor fixo", "Percentual sobre atrasados", "Fixo + percentual"],
   posVenda: ["Feito", "Pendente", "Aguardando retorno"],
   ufs: ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"],
