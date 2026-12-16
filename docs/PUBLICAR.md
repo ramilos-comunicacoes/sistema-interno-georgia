@@ -73,3 +73,9 @@ Netlify > projeto > **Project configuration** > **Access & security** > **Visito
 - Rode `supabase/migracao-003-previdenciario-permissoes.sql` no SQL Editor (já aplicada em 14/12/2026).
 - Publique de novo a função `gerenciar-usuarios` (já publicada, versão 2).
 - Cada acesso agora tem permissões próprias, escolhidas pela superadmin em Gestão de acessos. As regras valem também no banco (RLS), não só na tela.
+
+## Atualização 004 — Protocolos, Documentos e Contratos gerais
+
+1. No Supabase, SQL Editor: rodar `supabase/migracao-004-protocolos-documentos.sql` (cria as tabelas `protocolos` e `documentos`, a pasta privada de arquivos `documentos` com limite de 20 MB e as 5 permissões novas; Gestão e superadmin recebem todas).
+2. Publicar de novo a função `gerenciar-usuarios` (lista de permissões atualizada).
+3. Novas telas: `#/protocolos` (prazos com alerta de 7 dias), `#/documentos` (procedimentos e modelos para baixar) e `#/contratos/gerais` (todos os contratos com filtros).

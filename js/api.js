@@ -7,7 +7,7 @@
   window.GA_LINK_SENHA = /type=(recovery|invite|signup)/.test(location.hash);
   const real = Boolean(C.supabaseUrl && C.supabaseAnonKey && window.supabase);
   const sb = real ? window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey) : null;
-  const TODAS = ["dashboard", "clientes_ver", "clientes_editar", "clientes_apagar", "contratos_ver", "contratos_editar", "contratos_apagar", "metas_ver", "metas_editar", "relatorios", "marketing"];
+  const TODAS = ["dashboard", "clientes_ver", "clientes_editar", "clientes_apagar", "contratos_ver", "contratos_editar", "contratos_apagar", "metas_ver", "metas_editar", "relatorios", "marketing", "protocolos_ver", "protocolos_editar", "protocolos_apagar", "documentos_ver", "documentos_editar"];
 
   const emailDe = (login) => {
     const l = String(login || "").trim().toLowerCase();
@@ -90,7 +90,44 @@
       falha(error); return data.map((m) => ({ ...m, alvo: Number(m.alvo) }));
     },
     async salvarMeta(m) { const { error } = await sb.from("metas").upsert(m, { onConflict: "mes,nome,tipo" }); falha(error); },
-    async apagarMeta(id) { const { error } = await sb.from("metas").delete().eq("id", id); falha(error); }
+    async apagarMeta(id) { const { error } = await sb.from("metas").delete().eq("id", id); falha(error); },
+
+    async protocolos() {
+      const { data, error } = await sb.from("protocolos").select("*").order("data_protocolo", { ascending: false }).order("id", { ascending: false });
+      falha(error); return data;
+    },
+    async salvarProtocolo(p) { const { error } = await sb.from("protocolos").insert(p); falha(error); },
+    async editarProtocolo(id, campos) {
+      const { error } = await sb.from("protocolos").update({ ...campos, atualizado_em: new Date().toISOString() }).eq("id", id); falha(error);
+    },
+    async apagarProtocolo(id) { const { error } = await sb.from("protocolos").delete().eq("id", id); falha(error); },
+
+    async documentos() {
+      const { data, error } = await sb.from("documentos").select("*").order("categoria").order("titulo");
+      falha(error); return data;
+    },
+    async salvarDocumento(d, arquivo, id) {
+      let novoPath = null;
+      if (arquivo) {
+        const nome = arquivo.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "-").slice(-80);
+        novoPath = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nome}`;
+        const { error } = await sb.storage.from("documentos").upload(novoPath, arquivo, { contentType: arquivo.type || "application/octet-stream" });
+        if (error) throw new Error(/mime|type/i.test(error.message) ? "Tipo de arquivo não aceito. Use PDF, Word, Excel, imagem ou texto." : /size|large/i.test(error.message) ? "Arquivo maior que 20 MB." : traduzir(error.message));
+        Object.assign(d, { arquivo_path: novoPath, arquivo_nome: arquivo.name, arquivo_tamanho: arquivo.size, arquivo_tipo: arquivo.type || null });
+      }
+      const q = id ? sb.from("documentos").update({ ...d, atualizado_em: new Date().toISOString() }).eq("id", id) : sb.from("documentos").insert(d);
+      const { error } = await q;
+      if (error) { if (novoPath) await sb.storage.from("documentos").remove([novoPath]); falha(error); }
+    },
+    async apagarArquivo(path) { if (path) await sb.storage.from("documentos").remove([path]); },
+    async apagarDocumento(doc) {
+      const { error } = await sb.from("documentos").delete().eq("id", doc.id); falha(error);
+      if (doc.arquivo_path) await sb.storage.from("documentos").remove([doc.arquivo_path]);
+    },
+    async baixarDocumento(doc) {
+      const { data, error } = await sb.storage.from("documentos").download(doc.arquivo_path);
+      falha(error); return data;
+    }
   };
 
   /* ---------- Demonstração (localStorage) ---------- */
@@ -191,7 +228,54 @@
       if (ex) ex.alvo = m.alvo; else db.metas.push({ ...m, id: db.seq++ });
       gravar(db);
     },
-    async apagarMeta(id) { const db = ler(); db.metas = db.metas.filter((m) => m.id !== id); gravar(db); }
+    async apagarMeta(id) { const db = ler(); db.metas = db.metas.filter((m) => m.id !== id); gravar(db); },
+
+    async protocolos() {
+      const db = ler();
+      if (!db.protocolos) {
+        const S = window.GA_DATA.situacoesProtocolo, O = window.GA_DATA.orgaos;
+        db.protocolos = db.clientes.slice(0, 9).map((c, i) => {
+          const d = new Date(); d.setDate(d.getDate() - i * 9);
+          const pz = new Date(); pz.setDate(pz.getDate() + [3, -2, 12, null, 25, null, 6, null, null][i]);
+          return { id: db.seq++, cliente_id: c.id, cliente_nome: c.nome, numero: `${1400000000 + i * 7311}`, orgao: O[i % 3], servico: c.area,
+            data_protocolo: iso(d), situacao: S[i % S.length].nome, prazo: [3, -2, 12, null, 25, null, 6][i] != null ? iso(pz) : null,
+            responsavel: ["Ana", "Bruno", "Carla"][i % 3], criado_em: d.toISOString() };
+        });
+        gravar(db);
+      }
+      return db.protocolos.slice().sort((a, b) => (b.data_protocolo > a.data_protocolo ? 1 : -1));
+    },
+    async salvarProtocolo(p) { const db = ler(); db.protocolos = db.protocolos || []; db.protocolos.push({ ...p, id: db.seq++, criado_em: new Date().toISOString() }); gravar(db); },
+    async editarProtocolo(id, campos) { const db = ler(); Object.assign((db.protocolos || []).find((x) => x.id === id) || {}, campos); gravar(db); },
+    async apagarProtocolo(id) { const db = ler(); db.protocolos = (db.protocolos || []).filter((x) => x.id !== id); gravar(db); },
+
+    async documentos() {
+      const db = ler();
+      if (!db.documentos) {
+        db.documentos = [
+          { id: db.seq++, categoria: "Procedimentos do escritório", titulo: "Atendimento inicial do cliente", descricao: "Passo a passo do primeiro atendimento",
+            conteudo: "1. Receber o cliente e confirmar os dados pessoais.\n2. Entender o benefício pretendido.\n3. Pedir CNIS, documentos pessoais e laudos.\n4. Cadastrar no painel e marcar a fase.", criado_em: new Date().toISOString() },
+          { id: db.seq++, categoria: "Checklists de documentos", titulo: "BPC/LOAS — documentos", descricao: "O que pedir ao cliente",
+            conteudo: "• RG e CPF de todos da casa\n• Comprovante de residência\n• CadÚnico atualizado\n• Laudos médicos (deficiência)", criado_em: new Date().toISOString() }
+        ];
+        gravar(db);
+      }
+      return db.documentos.slice();
+    },
+    async salvarDocumento(d, arquivo, id) {
+      if (arquivo) {
+        if (arquivo.size > 1024 * 1024) throw new Error("No modo demonstração, só arquivos de até 1 MB.");
+        const url = await new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = erro; r.readAsDataURL(arquivo); });
+        Object.assign(d, { arquivo_path: url, arquivo_nome: arquivo.name, arquivo_tamanho: arquivo.size, arquivo_tipo: arquivo.type });
+      }
+      const db = ler(); db.documentos = db.documentos || [];
+      if (id) Object.assign(db.documentos.find((x) => x.id === id) || {}, d);
+      else db.documentos.push({ ...d, id: db.seq++, criado_em: new Date().toISOString() });
+      try { gravar(db); } catch { throw new Error("Sem espaço no modo demonstração."); }
+    },
+    async apagarArquivo() {},
+    async apagarDocumento(doc) { const db = ler(); db.documentos = (db.documentos || []).filter((x) => x.id !== doc.id); gravar(db); },
+    async baixarDocumento(doc) { return (await fetch(doc.arquivo_path)).blob(); }
   };
 
   window.GA_API = real ? supa : demo;

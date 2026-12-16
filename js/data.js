@@ -12,7 +12,18 @@ window.GA_DATA = {
     },
     {
       id: "contratos", titulo: "Contratos", icone: "i-file",
-      itens: [{ rotulo: "Contratos fechados", rota: "#/contratos", pode: "contratos_ver" }]
+      itens: [
+        { rotulo: "Contratos do mês", rota: "#/contratos", pode: "contratos_ver" },
+        { rotulo: "Contratos gerais", rota: "#/contratos/gerais", pode: "contratos_ver" }
+      ]
+    },
+    {
+      id: "protocolos", titulo: "Protocolos", icone: "i-clipboard",
+      itens: [{ rotulo: "Protocolos do escritório", rota: "#/protocolos", pode: "protocolos_ver" }]
+    },
+    {
+      id: "documentos", titulo: "Documentos", icone: "i-folder",
+      itens: [{ rotulo: "Procedimentos e modelos", rota: "#/documentos", pode: "documentos_ver" }]
     },
     {
       id: "dash", titulo: "Dash geral", icone: "i-layout",
@@ -61,6 +72,20 @@ window.GA_DATA = {
     { nome: "Não fechou", cor: "erro" }
   ],
 
+  orgaos: ["INSS", "Justiça Federal (JEF)", "Justiça Federal (vara comum)", "Justiça Estadual", "CRPS (recurso administrativo)", "TRF / Turma Recursal", "Outro"],
+  situacoesProtocolo: [
+    { nome: "Em análise", cor: "info" },
+    { nome: "Em exigência", cor: "alerta" },
+    { nome: "Perícia agendada", cor: "info" },
+    { nome: "Avaliação social agendada", cor: "info" },
+    { nome: "Aguardando audiência", cor: "info" },
+    { nome: "Em recurso", cor: "alerta" },
+    { nome: "Deferido", cor: "ok" },
+    { nome: "Indeferido", cor: "erro" },
+    { nome: "Arquivado", cor: "neutra" }
+  ],
+  categoriasDoc: ["Procedimentos do escritório", "Modelos de contrato", "Procurações e declarações", "Checklists de documentos", "Outros"],
+
   origens: ["Indicação", "Tráfego pago", "Google", "Instagram", "Site", "WhatsApp", "Presencial", "Parceiro", "Outra"],
   honorarios: ["Valor fixo", "Percentual sobre atrasados", "Fixo + percentual"],
   posVenda: ["Feito", "Pendente", "Aguardando retorno"],
@@ -71,10 +96,12 @@ window.GA_DATA = {
     { grupo: "Clientes", itens: [["clientes_ver", "Ver clientes"], ["clientes_editar", "Cadastrar e editar clientes"], ["clientes_apagar", "Excluir clientes"]] },
     { grupo: "Contratos", itens: [["contratos_ver", "Ver contratos"], ["contratos_editar", "Lançar e editar contratos"], ["contratos_apagar", "Excluir contratos"]] },
     { grupo: "Metas", itens: [["metas_ver", "Ver metas"], ["metas_editar", "Definir e remover metas"]] },
+    { grupo: "Protocolos", itens: [["protocolos_ver", "Ver protocolos"], ["protocolos_editar", "Lançar e editar protocolos"], ["protocolos_apagar", "Excluir protocolos"]] },
+    { grupo: "Documentos", itens: [["documentos_ver", "Ver e baixar documentos"], ["documentos_editar", "Enviar, editar e excluir documentos"]] },
     { grupo: "Outros", itens: [["relatorios", "Exportar relatórios"], ["marketing", "Área de marketing"]] }
   ],
   perfisPadrao: {
-    equipe: ["dashboard", "clientes_ver", "clientes_editar", "contratos_ver", "contratos_editar", "metas_ver", "marketing"],
-    admin: ["dashboard", "clientes_ver", "clientes_editar", "clientes_apagar", "contratos_ver", "contratos_editar", "contratos_apagar", "metas_ver", "metas_editar", "relatorios", "marketing"]
+    equipe: ["dashboard", "clientes_ver", "clientes_editar", "contratos_ver", "contratos_editar", "metas_ver", "marketing", "protocolos_ver", "protocolos_editar", "documentos_ver"],
+    admin: ["dashboard", "clientes_ver", "clientes_editar", "clientes_apagar", "contratos_ver", "contratos_editar", "contratos_apagar", "metas_ver", "metas_editar", "relatorios", "marketing", "protocolos_ver", "protocolos_editar", "protocolos_apagar", "documentos_ver", "documentos_editar"]
   }
 };

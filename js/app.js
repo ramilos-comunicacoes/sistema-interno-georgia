@@ -18,6 +18,7 @@
   const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const hoje = new Date();
   const mesAtual = () => `${hoje.getFullYear()}-${pad(hoje.getMonth() + 1)}`;
+  const hojeISO7 = () => { const d = new Date(); d.setDate(d.getDate() + 7); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const hojeISO = () => `${hoje.getFullYear()}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
   function limites(ym) {
     const [a, m] = ym.split("-").map(Number);
@@ -241,6 +242,15 @@
     }));
     app.querySelector(".sair").addEventListener("click", sair);
     animar(app);
+    if (pode("protocolos_ver")) API.protocolos().then((ps) => {
+      const n = ps.filter((p) => p.prazo && !["Deferido", "Indeferido", "Arquivado"].includes(p.situacao) && p.prazo <= hojeISO7()).length;
+      if (!n || location.hash !== "#/painel") return;
+      const a = document.createElement("a");
+      a.className = "alerta-prazo entra";
+      a.href = "#/protocolos";
+      a.innerHTML = `${icon("i-clock", "ic peq")}<span><strong>${n} protocolo${n === 1 ? "" : "s"}</strong> com prazo em até 7 dias ou vencido</span>${icon("i-chevron-right", "ic peq")}`;
+      app.querySelector(".sanfona").before(a);
+    }).catch(() => {});
   }
 
   /* ---------- Estrutura das telas internas ---------- */
@@ -711,6 +721,16 @@
       cs.forEach((c) => { const k = `${c.area || "Não informado"}|${c.status || "—"}`; m[k] = (m[k] || 0) + 1; });
       return [["Benefício", "Fase", "Clientes"], Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, n]) => [...k.split("|"), n])];
     } },
+    { id: "todos-contratos", titulo: "Contratos gerais", desc: "Todos os contratos do escritório", async dados() {
+      const cs = await API.contratos();
+      return [["Data", "Cliente", "Benefício", "Honorário", "Valor", "%", "Vendedor", "Origem", "Pós-venda"],
+        cs.map((c) => [dataBR(c.data), c.cliente_nome, c.area, c.tipo_honorario, brl2(c.valor), c.percentual == null ? "" : c.percentual + "%", c.vendedor, c.origem, c.pos_venda])];
+    }, pode: "contratos_ver" },
+    { id: "protocolos", titulo: "Protocolos", desc: "Requerimentos, situação e prazos", async dados() {
+      const ps = await API.protocolos();
+      return [["Data", "Cliente", "Número", "Órgão", "Serviço", "Situação", "Prazo", "Responsável"],
+        ps.map((p) => [dataBR(p.data_protocolo), p.cliente_nome, p.numero, p.orgao, p.servico, p.situacao, dataBR(p.prazo), p.responsavel])];
+    }, pode: "protocolos_ver" },
     { id: "mensal", titulo: "Resultados mensais do ano", desc: "Contratos e valor mês a mês", async dados() {
       const a = mesFiltro.slice(0, 4); const cs = await API.contratos(`${a}-01-01`, `${a}-12-31`);
       return [["Mês", "Contratos", "Valor fechado"], MESES.map((m, i) => { const l = cs.filter((c) => Number(c.data.slice(5, 7)) === i + 1); return [`${m}/${a}`, l.length, brl2(soma(l))]; })];
@@ -728,7 +748,7 @@
         ${abas("relatorios")}
         ${mesNav()}
         <div class="rels">
-          ${RELATORIOS.map((r) => `
+          ${RELATORIOS.filter((r) => !r.pode || pode(r.pode)).map((r) => `
             <article class="card rel">
               <span class="grupo-ic">${icon("i-chart")}</span>
               <div><p class="rel-tit">${r.titulo}</p><p class="cli-info">${r.desc}</p></div>
@@ -751,7 +771,7 @@
         const [cab, linhas] = await r.dados();
         if (!linhas.length) { toast("Não há dados para este relatório.", "erro"); return; }
         if (b.dataset.fmt === "excel") baixarCSV(`${r.id}-${mesFiltro}`, cab, linhas);
-        else imprimir(`${r.titulo} — ${["clientes", "beneficios"].includes(r.id) ? dataBR(hojeISO()) : nomeMes(mesFiltro)}`, cab, linhas);
+        else imprimir(`${r.titulo} — ${["clientes", "beneficios", "todos-contratos", "protocolos"].includes(r.id) ? dataBR(hojeISO()) : nomeMes(mesFiltro)}`, cab, linhas);
       } catch (err) { toast(err.message, "erro"); }
       finally { b.disabled = false; }
     });
@@ -849,31 +869,7 @@
     });
   }
 
-  function contratos() {
-    const area = interna("Contratos", "fechados", {
-      acoes: pode("contratos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-plus", "ic peq")}Novo contrato</button>` : ""
-    });
-    let lista = [], clientes = [], vendedores = [], filtroPos = "";
-    const carregarClientes = async () => { try { clientes = await API.clientes(); } catch { clientes = []; } };
-    const desenhar = async () => {
-      area.innerHTML = esqueleto(4);
-      try {
-        const { de, ate } = limites(mesFiltro);
-        [lista] = await Promise.all([API.contratos(de, ate), carregarClientes()]);
-        vendedores = [...new Set(lista.map((c) => c.vendedor).filter(Boolean))].sort();
-        const vis = lista.filter((c) => !filtroPos || c.pos_venda === filtroPos);
-        const total = soma(lista);
-        area.innerHTML = `
-          ${mesNav()}
-          <div class="resumo">
-            <div class="card resumo-item"><small>Contratos</small><strong>${lista.length}</strong></div>
-            <div class="card resumo-item"><small>Valor fechado</small><strong>${brl(total)}</strong></div>
-            <div class="card resumo-item"><small>Ticket médio</small><strong>${brl(lista.length ? total / lista.length : 0)}</strong></div>
-            <div class="card resumo-item"><small>Pós-venda pendente</small><strong>${lista.filter((c) => c.pos_venda !== "Feito").length}</strong></div>
-          </div>
-          <div class="filtros filtros-linha">${campoSel("Pós-venda", "f_pos", opts(D.posVenda, filtroPos, "Todos"))}</div>
-          <div class="contratos">
-            ${vis.length ? vis.map((c) => `
+  const cardContrato = (c) => `
               <article class="card contrato" data-id="${c.id}">
                 <button class="cli-abrir" type="button" aria-label="Abrir contrato de ${esc(c.cliente_nome)}"></button>
                 <div class="contrato-cab"><p class="cli-nome">${esc(c.cliente_nome)}</p><span class="valor">${brl2(c.valor)}</span></div>
@@ -881,20 +877,398 @@
                 <p class="cli-info">${dataBR(c.data)}${c.vendedor ? " · " + esc(c.vendedor) : ""}${c.origem ? " · " + esc(c.origem) : ""}</p>
                 <p class="cli-info">${esc(c.tipo_honorario || "")}${c.percentual != null ? ` · ${String(c.percentual).replace(".", ",")}% dos atrasados` : ""}</p>
                 <span class="selo ${c.pos_venda === "Feito" ? "c-ok" : c.pos_venda === "Pendente" ? "c-alerta" : "c-info"}">Pós-venda: ${esc(c.pos_venda)}</span>
-              </article>`).join("") : `<div class="card estado-vazio">${icon("i-file")}<p>Nenhum contrato em ${nomeMes(mesFiltro)}.</p></div>`}
-          </div>`;
+              </article>`;
+  const abasContratos = (atual) => `<nav class="abas" aria-label="Contratos">
+      <a href="#/contratos" ${atual === "mes" ? 'aria-current="page"' : ""}>Do mês</a>
+      <a href="#/contratos/gerais" ${atual === "gerais" ? 'aria-current="page"' : ""}>Contratos gerais</a></nav>`;
+
+  function contratos(gerais = false) {
+    const area = interna("Contratos", gerais ? "gerais" : "do mês", {
+      acoes: pode("contratos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-plus", "ic peq")}Novo contrato</button>` : ""
+    });
+    let lista = [], clientes = [], vendedores = [], limite = 30;
+    const f = { pos: "", busca: "", ano: "", ben: "" };
+    const carregarClientes = async () => { try { clientes = await API.clientes(); } catch { clientes = []; } };
+
+    function filtrados() {
+      const t = UI.semAcento(f.busca);
+      return lista.filter((c) => (!f.pos || c.pos_venda === f.pos) && (!f.ano || c.data.startsWith(f.ano)) && (!f.ben || c.area === f.ben) &&
+        (!t || UI.semAcento(c.cliente_nome).includes(t) || UI.semAcento(c.vendedor).includes(t)));
+    }
+    function renderLista() {
+      const vis = filtrados(), total = soma(vis);
+      area.querySelector(".resumo").innerHTML = `
+        <div class="card resumo-item"><small>Contratos</small><strong>${vis.length}</strong></div>
+        <div class="card resumo-item"><small>Valor fechado</small><strong>${brl(total)}</strong></div>
+        <div class="card resumo-item"><small>Ticket médio</small><strong>${brl(vis.length ? total / vis.length : 0)}</strong></div>
+        <div class="card resumo-item"><small>Pós-venda pendente</small><strong>${vis.filter((c) => c.pos_venda !== "Feito").length}</strong></div>`;
+      const alvo = area.querySelector(".contratos");
+      alvo.innerHTML = vis.length
+        ? vis.slice(0, limite).map(cardContrato).join("") + (vis.length > limite ? `<button class="btn btn-linha mais" type="button" data-mais>Mostrar mais (${vis.length - limite})</button>` : "")
+        : `<div class="card estado-vazio">${icon("i-file")}<p>${gerais ? (lista.length ? "Nenhum contrato com esses filtros." : "Nenhum contrato lançado ainda.") : `Nenhum contrato em ${nomeMes(mesFiltro)}.`}</p></div>`;
+      animar(alvo);
+    }
+    const desenhar = async () => {
+      area.innerHTML = abasContratos(gerais ? "gerais" : "mes") + esqueleto(4);
+      try {
+        const { de, ate } = limites(mesFiltro);
+        [lista] = await Promise.all([gerais ? API.contratos() : API.contratos(de, ate), carregarClientes()]);
+        vendedores = [...new Set(lista.map((c) => c.vendedor).filter(Boolean))].sort();
+        const anos = [...new Set(lista.map((c) => c.data.slice(0, 4)))].sort().reverse();
+        area.innerHTML = `
+          ${abasContratos(gerais ? "gerais" : "mes")}
+          ${gerais ? "" : mesNav()}
+          <div class="resumo"></div>
+          ${gerais ? `<div class="filtros filtros-4 card">
+              ${campo("Buscar", `${icon("i-search")}<input type="search" data-busca placeholder="Cliente ou vendedor" value="${esc(f.busca)}">`, { cls: "f-busca" })}
+              ${campoSel("Ano", "f_ano", opts(anos, f.ano, "Todos os anos"))}
+              ${campoSel("Benefício", "f_ben", opts(D.beneficios, f.ben, "Todos"))}
+              ${campoSel("Pós-venda", "f_pos", opts(D.posVenda, f.pos, "Todos"))}
+            </div>` : `<div class="filtros filtros-linha">${campoSel("Pós-venda", "f_pos", opts(D.posVenda, f.pos, "Todos"))}</div>`}
+          <div class="contratos"></div>`;
         UI.aprimorar(area);
-        ligarMes(area, desenhar);
-        area.querySelector('[name="f_pos"]').addEventListener("change", (e) => { filtroPos = e.target.value; desenhar(); });
+        if (!gerais) ligarMes(area, desenhar);
+        const liga = (sel, k, ev = "change") => { const el = area.querySelector(sel); if (el) el.addEventListener(ev, (e) => { f[k] = e.target.value; limite = 30; renderLista(); }); };
+        liga('[name="f_pos"]', "pos"); liga('[name="f_ano"]', "ano"); liga('[name="f_ben"]', "ben"); liga("[data-busca]", "busca", "input");
         area.querySelector(".contratos").addEventListener("click", (e) => {
+          if (e.target.closest("[data-mais]")) { limite += 30; renderLista(); return; }
           const card = e.target.closest(".contrato");
           if (card) abrirContrato(lista.find((x) => String(x.id) === card.dataset.id), clientes, vendedores, desenhar);
         });
-        animar(area);
-      } catch (e) { area.innerHTML = erroTela(e); tentarDeNovo(area, desenhar); }
+        renderLista();
+        animar(area.querySelector(".resumo"));
+      } catch (e) { area.innerHTML = abasContratos(gerais ? "gerais" : "mes") + erroTela(e); tentarDeNovo(area, desenhar); }
     };
     const novo = app.querySelector("[data-novo]");
     if (novo) novo.addEventListener("click", async () => { if (!clientes.length) await carregarClientes(); abrirContrato(null, clientes, vendedores, desenhar); });
+    desenhar();
+  }
+
+  /* ---------- Protocolos (requerimentos no INSS e na Justiça) ---------- */
+  const corSituacao = (s) => (D.situacoesProtocolo.find((x) => x.nome === s) || {}).cor || "neutra";
+  const ENCERRADAS = ["Deferido", "Indeferido", "Arquivado"];
+  function diasAte(iso) {
+    if (!iso) return null;
+    const h = new Date(hojeISO() + "T12:00:00"), d = new Date(String(iso).slice(0, 10) + "T12:00:00");
+    return Math.round((d - h) / 86400000);
+  }
+  function seloPrazo(p) {
+    if (!p.prazo || ENCERRADAS.includes(p.situacao)) return "";
+    const n = diasAte(p.prazo);
+    const txt = n < 0 ? `Prazo vencido há ${-n} dia${n === -1 ? "" : "s"}` : n === 0 ? "Prazo vence hoje" : `Prazo em ${n} dia${n === 1 ? "" : "s"} · ${dataBR(p.prazo)}`;
+    return `<span class="prazo ${n < 0 ? "vencido" : n <= 7 ? "proximo" : ""}">${icon("i-clock", "ic peq")}${txt}</span>`;
+  }
+
+  function abrirProtocolo(p, clientes, aoSalvar) {
+    const editar = pode("protocolos_editar"), novo = !p;
+    p = p || { data_protocolo: hojeISO(), situacao: "Em análise", orgao: "INSS", responsavel: usuario.nome };
+    const listaCli = clientes.map((x) => [String(x.id), x.nome + (x.cpf ? ` — ${x.cpf}` : "")]);
+    if (p.cliente_id == null && p.cliente_nome) listaCli.unshift(["", p.cliente_nome + " (sem cadastro)"]);
+    const m = modal({
+      titulo: novo ? "Novo protocolo" : `Protocolo — ${esc(p.cliente_nome)}`,
+      largura: "modal-grande",
+      corpo: `
+        <form novalidate>
+          <fieldset class="secao" ${editar ? "" : "disabled"}>
+            <legend>${icon("i-clipboard", "ic peq")}Requerimento</legend>
+            <div class="grade">
+              ${clientes.length || p.cliente_nome ? campoSel("Cliente *", "cliente", opts(listaCli, p.cliente_id == null ? "" : String(p.cliente_id), novo ? "Selecione o cliente" : null), { cls: "inteiro" })
+                : `<p class="aviso-inline inteiro">Cadastre o cliente na tela Clientes antes de lançar o protocolo.</p>`}
+              ${campo("Número do protocolo", inp("numero", p.numero, 'maxlength="40" inputmode="numeric" placeholder="Ex.: 1234567890"'))}
+              ${campo("Data do protocolo *", `<input name="data_protocolo" type="date" value="${esc(p.data_protocolo)}" max="${hojeISO()}" required>`)}
+              ${campoSel("Órgão", "orgao", opts(D.orgaos, p.orgao))}
+              ${campoSel("Serviço / benefício", "servico", opts(D.beneficios, p.servico, "Selecione"))}
+            </div>
+          </fieldset>
+          <fieldset class="secao" ${editar ? "" : "disabled"}>
+            <legend>${icon("i-clock", "ic peq")}Andamento</legend>
+            <div class="grade">
+              ${campoSel("Situação", "situacao", opts(D.situacoesProtocolo.map((s) => s.nome), p.situacao))}
+              ${campo("Prazo (exigência, perícia, audiência)", `<input name="prazo" type="date" value="${esc(p.prazo || "")}">`, { dica: "Fica em destaque quando faltar 7 dias ou menos." })}
+              ${campo("Responsável", inp("responsavel", p.responsavel, 'maxlength="80"'))}
+              <label class="campo inteiro"><span class="campo-rot">Observações</span><span class="campo-caixa area-texto"><textarea name="observacoes" rows="3" maxlength="2000">${esc(p.observacoes || "")}</textarea></span></label>
+            </div>
+          </fieldset>
+          <p class="form-erro" role="alert" hidden></p>
+        </form>`,
+      rodape: `
+        ${!novo && pode("protocolos_apagar") ? `<button class="btn btn-texto perigo" type="button" data-apagar>${icon("i-trash", "ic peq")}Excluir</button>` : ""}
+        <span class="espaco"></span>
+        <button class="btn btn-linha" type="button" data-cancelar>${editar ? "Cancelar" : "Fechar"}</button>
+        ${editar && (clientes.length || p.cliente_nome) ? `<button class="btn btn-ouro" type="button" data-salvar>${novo ? "Lançar protocolo" : "Salvar alterações"}</button>` : ""}`
+    });
+    const f = m.el.querySelector("form"), erro = f.querySelector(".form-erro");
+    m.el.querySelector("[data-cancelar]").addEventListener("click", m.fechar);
+    if (f.cliente) f.cliente.addEventListener("change", () => {
+      const cli = clientes.find((x) => String(x.id) === f.cliente.value);
+      if (cli && !f.servico.value && cli.area) { f.servico.value = cli.area; f.servico._atualizar && f.servico._atualizar(); }
+    });
+    const apagar = m.el.querySelector("[data-apagar]");
+    if (apagar) apagar.addEventListener("click", async () => {
+      if (!(await confirmar(`Excluir o protocolo de ${p.cliente_nome}${p.numero ? ` (nº ${p.numero})` : ""}? Isso não pode ser desfeito.`, { ok: "Excluir", perigo: true }))) return;
+      try { await API.apagarProtocolo(p.id); toast("Protocolo excluído."); m.fechar(); aoSalvar(); } catch (e) { toast(e.message, "erro"); }
+    });
+    const salvar = m.el.querySelector("[data-salvar]");
+    if (salvar) salvar.addEventListener("click", () => {
+      const cli = clientes.find((x) => String(x.id) === f.cliente.value);
+      if (!cli && !(f.cliente.value === "" && !novo && p.cliente_nome)) { aviso(erro, "Escolha o cliente."); return; }
+      if (!f.data_protocolo.value) { aviso(erro, "Informe a data do protocolo."); return; }
+      const dados = {
+        cliente_id: cli ? cli.id : null, cliente_nome: cli ? cli.nome : p.cliente_nome,
+        numero: vazioNull(f.numero.value), data_protocolo: f.data_protocolo.value, orgao: vazioNull(f.orgao.value),
+        servico: vazioNull(f.servico.value), situacao: f.situacao.value, prazo: vazioNull(f.prazo.value),
+        responsavel: vazioNull(f.responsavel.value), observacoes: vazioNull(f.observacoes.value)
+      };
+      enviando(salvar, erro, async () => {
+        if (novo) await API.salvarProtocolo(dados); else await API.editarProtocolo(p.id, dados);
+        toast(novo ? "Protocolo lançado." : "Alterações salvas.");
+        m.fechar(); aoSalvar();
+      });
+    });
+  }
+
+  function telaProtocolos() {
+    const area = interna("Protocolos", "do escritório", {
+      acoes: pode("protocolos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-plus", "ic peq")}Novo protocolo</button>` : ""
+    });
+    let lista = [], clientes = [], limite = 30;
+    const f = { busca: "", sit: "", org: "", vista: "andamento" };
+    const carregarClientes = async () => { try { clientes = await API.clientes(); } catch { clientes = []; } };
+    const peso = (p) => (p.prazo && !ENCERRADAS.includes(p.situacao) ? diasAte(p.prazo) : 99999);
+
+    function naVista(p) {
+      if (f.vista === "todos") return true;
+      if (f.vista === "andamento") return !ENCERRADAS.includes(p.situacao);
+      if (f.vista === "prazos") return Boolean(p.prazo) && !ENCERRADAS.includes(p.situacao) && diasAte(p.prazo) <= 7;
+      return ENCERRADAS.includes(p.situacao);
+    }
+    function filtrados() {
+      const t = UI.semAcento(f.busca), dg = UI.digitos(f.busca);
+      return lista.filter((p) => naVista(p) && (!f.sit || p.situacao === f.sit) && (!f.org || p.orgao === f.org) &&
+        (!t || UI.semAcento(p.cliente_nome).includes(t) || (dg && UI.digitos(p.numero).includes(dg))))
+        .sort((a, b) => peso(a) - peso(b) || (b.data_protocolo > a.data_protocolo ? 1 : -1));
+    }
+    function renderLista() {
+      const vis = filtrados();
+      area.querySelector("[data-total]").textContent = `${vis.length} protocolo${vis.length === 1 ? "" : "s"}`;
+      const alvo = area.querySelector(".protocolos");
+      alvo.innerHTML = vis.length ? vis.slice(0, limite).map((p) => `
+        <article class="card protocolo ${p.prazo && !ENCERRADAS.includes(p.situacao) && diasAte(p.prazo) < 0 ? "atrasado" : ""}" data-id="${p.id}">
+          <button class="cli-abrir" type="button" aria-label="Abrir protocolo de ${esc(p.cliente_nome)}"></button>
+          <div class="contrato-cab"><p class="cli-nome">${esc(p.cliente_nome)}</p><span class="selo c-${corSituacao(p.situacao)}">${esc(p.situacao)}</span></div>
+          <p class="cli-ben">${esc(p.servico || "Serviço não informado")}</p>
+          <p class="cli-info">${p.numero ? `Nº <strong>${esc(p.numero)}</strong> · ` : ""}${esc(p.orgao || "")} · ${dataBR(p.data_protocolo)}${p.responsavel ? " · " + esc(p.responsavel) : ""}</p>
+          ${seloPrazo(p)}
+        </article>`).join("") + (vis.length > limite ? `<button class="btn btn-linha mais" type="button" data-mais>Mostrar mais (${vis.length - limite})</button>` : "")
+        : `<div class="card estado-vazio">${icon("i-clipboard")}<p>${lista.length ? "Nenhum protocolo nesta visão." : "Nenhum protocolo lançado ainda."}</p></div>`;
+      animar(alvo);
+    }
+    const desenhar = async () => {
+      area.innerHTML = esqueleto(4);
+      try {
+        [lista] = await Promise.all([API.protocolos(), carregarClientes()]);
+        const ativos = lista.filter((p) => !ENCERRADAS.includes(p.situacao));
+        const urgentes = ativos.filter((p) => p.prazo && diasAte(p.prazo) <= 7);
+        const vencidos = ativos.filter((p) => p.prazo && diasAte(p.prazo) < 0);
+        const vistas = [["andamento", `Em andamento (${ativos.length})`], ["prazos", `Prazos (${urgentes.length})`], ["encerrados", "Encerrados"], ["todos", "Todos"]];
+        area.innerHTML = `
+          <div class="resumo">
+            <div class="card resumo-item"><small>Em andamento</small><strong>${ativos.length}</strong></div>
+            <div class="card resumo-item"><small>Em exigência</small><strong>${ativos.filter((p) => p.situacao === "Em exigência").length}</strong></div>
+            <div class="card resumo-item ${urgentes.length - vencidos.length ? "destaque-alerta" : ""}"><small>Prazo em até 7 dias</small><strong>${urgentes.length - vencidos.length}</strong></div>
+            <div class="card resumo-item ${vencidos.length ? "destaque-erro" : ""}"><small>Prazos vencidos</small><strong>${vencidos.length}</strong></div>
+          </div>
+          <nav class="abas" aria-label="Visão">${vistas.map(([k, r]) => `<a href="#/protocolos" data-vista="${k}" ${f.vista === k ? 'aria-current="page"' : ""}>${r}</a>`).join("")}</nav>
+          <div class="filtros card">
+            ${campo("Buscar", `${icon("i-search")}<input type="search" data-busca placeholder="Cliente ou número do protocolo" value="${esc(f.busca)}">`, { cls: "f-busca" })}
+            ${campoSel("Situação", "f_sit", opts(D.situacoesProtocolo.map((s) => s.nome), f.sit, "Todas"))}
+            ${campoSel("Órgão", "f_org", opts(D.orgaos, f.org, "Todos"))}
+          </div>
+          <p class="periodo" data-total></p>
+          <div class="protocolos"></div>`;
+        UI.aprimorar(area);
+        area.querySelectorAll("[data-vista]").forEach((a) => a.addEventListener("click", (e) => {
+          e.preventDefault(); f.vista = a.dataset.vista; limite = 30;
+          area.querySelectorAll("[data-vista]").forEach((x) => (x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current")));
+          renderLista();
+        }));
+        area.querySelector("[data-busca]").addEventListener("input", (e) => { f.busca = e.target.value; limite = 30; renderLista(); });
+        area.querySelector('[name="f_sit"]').addEventListener("change", (e) => { f.sit = e.target.value; renderLista(); });
+        area.querySelector('[name="f_org"]').addEventListener("change", (e) => { f.org = e.target.value; renderLista(); });
+        area.querySelector(".protocolos").addEventListener("click", (e) => {
+          if (e.target.closest("[data-mais]")) { limite += 30; renderLista(); return; }
+          const card = e.target.closest(".protocolo");
+          if (card) abrirProtocolo(lista.find((x) => String(x.id) === card.dataset.id), clientes, desenhar);
+        });
+        renderLista();
+        animar(area.querySelector(".resumo"));
+      } catch (e) { area.innerHTML = erroTela(e); tentarDeNovo(area, desenhar); }
+    };
+    const novo = app.querySelector("[data-novo]");
+    if (novo) novo.addEventListener("click", async () => { if (!clientes.length) await carregarClientes(); abrirProtocolo(null, clientes, desenhar); });
+    desenhar();
+  }
+
+  /* ---------- Documentos do escritório ---------- */
+  const tamanho = (b) => (b == null ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1).replace(".", ",")} MB`);
+  const extensao = (n) => (String(n || "").split(".").pop() || "").toUpperCase().slice(0, 4);
+  const ACEITOS = ".pdf,.doc,.docx,.xls,.xlsx,.odt,.png,.jpg,.jpeg,.txt";
+
+  async function baixar(doc) {
+    try {
+      const blob = await API.baixarDocumento(doc);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.arquivo_nome || "documento";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { toast(e.message, "erro"); }
+  }
+
+  function lerDocumento(doc, aoMudar) {
+    const m = modal({
+      titulo: esc(doc.titulo),
+      largura: "modal-grande",
+      corpo: `
+        <p class="periodo">${esc(doc.categoria)}</p>
+        ${doc.descricao ? `<p class="confirmar-texto">${esc(doc.descricao)}</p>` : ""}
+        ${doc.conteudo ? `<div class="doc-texto">${esc(doc.conteudo)}</div>` : ""}
+        ${doc.arquivo_path ? `<div class="doc-arquivo"><span class="doc-ext">${esc(extensao(doc.arquivo_nome))}</span><div><p class="rel-tit">${esc(doc.arquivo_nome)}</p><p class="cli-info">${tamanho(doc.arquivo_tamanho)}</p></div></div>` : ""}`,
+      rodape: `
+        ${pode("documentos_editar") ? `<button class="btn btn-texto" type="button" data-editar>${icon("i-pencil", "ic peq")}Editar</button>` : ""}
+        <span class="espaco"></span>
+        ${doc.conteudo ? `<button class="btn btn-linha" type="button" data-copiar>${icon("i-copy", "ic peq")}Copiar texto</button>` : ""}
+        ${doc.arquivo_path ? `<button class="btn btn-ouro" type="button" data-baixar>${icon("i-download", "ic peq")}Baixar</button>` : `<button class="btn btn-ouro" type="button" data-fechar>Fechar</button>`}`
+    });
+    const q = (s) => m.el.querySelector(s);
+    if (q("[data-fechar]")) q("[data-fechar]").addEventListener("click", m.fechar);
+    if (q("[data-baixar]")) q("[data-baixar]").addEventListener("click", (e) => { e.currentTarget.disabled = true; baixar(doc).finally(() => { if (q("[data-baixar]")) q("[data-baixar]").disabled = false; }); });
+    if (q("[data-copiar]")) q("[data-copiar]").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(doc.conteudo); toast("Texto copiado."); } catch { toast("Não foi possível copiar.", "erro"); }
+    });
+    if (q("[data-editar]")) q("[data-editar]").addEventListener("click", () => { m.fechar(); setTimeout(() => abrirDocumento(doc, aoMudar), 220); });
+  }
+
+  function abrirDocumento(doc, aoSalvar) {
+    const novo = !doc;
+    doc = doc || { categoria: D.categoriasDoc[0] };
+    let arquivo = null, removerArquivo = false;
+    const m = modal({
+      titulo: novo ? "Novo documento" : "Editar documento",
+      largura: "modal-grande",
+      corpo: `
+        <form novalidate>
+          <div class="grade">
+            ${campoSel("Categoria", "categoria", opts(D.categoriasDoc, doc.categoria))}
+            ${campo("Título *", inp("titulo", doc.titulo, 'maxlength="120" required placeholder="Ex.: Contrato de honorários — BPC"'))}
+            ${campo("Descrição", inp("descricao", doc.descricao, 'maxlength="240" placeholder="Para que serve"'), { cls: "inteiro" })}
+            <label class="campo inteiro"><span class="campo-rot">Texto do procedimento (opcional)</span><span class="campo-caixa area-texto"><textarea name="conteudo" rows="6" maxlength="20000" placeholder="Escreva aqui o passo a passo, se não for enviar arquivo.">${esc(doc.conteudo || "")}</textarea></span></label>
+            <div class="campo inteiro">
+              <span class="campo-rot">Arquivo (PDF, Word, Excel, imagem — até 20 MB)</span>
+              <label class="arquivo-caixa">
+                <input type="file" name="arquivo" accept="${ACEITOS}">
+                <span class="arquivo-btn">${icon("i-upload", "ic peq")}Escolher arquivo</span>
+                <span class="arquivo-nome" data-nome>${doc.arquivo_nome ? esc(doc.arquivo_nome) + " · " + tamanho(doc.arquivo_tamanho) : "Nenhum arquivo"}</span>
+              </label>
+              ${doc.arquivo_path ? `<button class="btn-texto perigo" type="button" data-tirar>${icon("i-trash", "ic peq")}Remover arquivo atual</button>` : ""}
+            </div>
+          </div>
+          <p class="form-erro" role="alert" hidden></p>
+        </form>`,
+      rodape: `
+        ${!novo ? `<button class="btn btn-texto perigo" type="button" data-apagar>${icon("i-trash", "ic peq")}Excluir</button>` : ""}
+        <span class="espaco"></span>
+        <button class="btn btn-linha" type="button" data-cancelar>Cancelar</button>
+        <button class="btn btn-ouro" type="button" data-salvar>${novo ? "Salvar documento" : "Salvar alterações"}</button>`
+    });
+    const f = m.el.querySelector("form"), erro = f.querySelector(".form-erro"), nomeEl = m.el.querySelector("[data-nome]");
+    m.el.querySelector("[data-cancelar]").addEventListener("click", m.fechar);
+    f.arquivo.addEventListener("change", () => {
+      arquivo = f.arquivo.files[0] || null;
+      if (arquivo && arquivo.size > 20 * 1024 * 1024) { aviso(erro, "Arquivo maior que 20 MB."); arquivo = null; f.arquivo.value = ""; }
+      else aviso(erro, "");
+      nomeEl.textContent = arquivo ? `${arquivo.name} · ${tamanho(arquivo.size)}` : (doc.arquivo_nome && !removerArquivo ? doc.arquivo_nome : "Nenhum arquivo");
+      if (arquivo && !f.titulo.value.trim()) f.titulo.value = arquivo.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").slice(0, 120);
+    });
+    const tirar = m.el.querySelector("[data-tirar]");
+    if (tirar) tirar.addEventListener("click", () => { removerArquivo = true; tirar.remove(); if (!arquivo) nomeEl.textContent = "Nenhum arquivo"; });
+    const apagar = m.el.querySelector("[data-apagar]");
+    if (apagar) apagar.addEventListener("click", async () => {
+      if (!(await confirmar(`Excluir "${doc.titulo}"${doc.arquivo_nome ? " e o arquivo anexado" : ""}? Isso não pode ser desfeito.`, { ok: "Excluir", perigo: true }))) return;
+      try { await API.apagarDocumento(doc); toast("Documento excluído."); m.fechar(); aoSalvar(); } catch (e) { toast(e.message, "erro"); }
+    });
+    const salvar = m.el.querySelector("[data-salvar]");
+    salvar.addEventListener("click", () => {
+      const titulo = f.titulo.value.trim();
+      if (!titulo) { aviso(erro, "Digite o título."); f.titulo.focus(); return; }
+      const temArquivo = arquivo || (doc.arquivo_path && !removerArquivo);
+      if (!temArquivo && !f.conteudo.value.trim()) { aviso(erro, "Envie um arquivo ou escreva o texto do procedimento."); return; }
+      const dados = { categoria: f.categoria.value, titulo, descricao: vazioNull(f.descricao.value), conteudo: vazioNull(f.conteudo.value) };
+      const antigo = doc.arquivo_path;
+      if (removerArquivo && !arquivo) Object.assign(dados, { arquivo_path: null, arquivo_nome: null, arquivo_tamanho: null, arquivo_tipo: null });
+      enviando(salvar, erro, async () => {
+        await API.salvarDocumento(dados, arquivo, novo ? null : doc.id);
+        if (antigo && (arquivo || removerArquivo)) await API.apagarArquivo(antigo);
+        toast(novo ? "Documento salvo." : "Alterações salvas.");
+        m.fechar(); aoSalvar();
+      });
+    });
+  }
+
+  function telaDocumentos() {
+    const area = interna("Documentos", "do escritório", {
+      acoes: pode("documentos_editar") ? `<button class="btn btn-ouro btn-acao" type="button" data-novo>${icon("i-upload", "ic peq")}Novo documento</button>` : ""
+    });
+    let lista = [];
+    const f = { cat: "", busca: "" };
+    function render() {
+      const t = UI.semAcento(f.busca);
+      const vis = lista.filter((d) => (!f.cat || d.categoria === f.cat) && (!t || UI.semAcento(`${d.titulo} ${d.descricao || ""} ${d.arquivo_nome || ""}`).includes(t)));
+      const alvo = area.querySelector(".docs");
+      alvo.innerHTML = vis.length ? vis.map((d) => `
+        <article class="card doc" data-id="${d.id}">
+          <button class="cli-abrir" type="button" aria-label="Abrir ${esc(d.titulo)}"></button>
+          <span class="doc-ext ${d.arquivo_path ? "" : "texto"}">${d.arquivo_path ? esc(extensao(d.arquivo_nome)) : icon("i-file", "ic peq")}</span>
+          <div class="cli-txt">
+            <p class="cli-nome">${esc(d.titulo)}</p>
+            <p class="cli-info">${esc(d.categoria)}${d.arquivo_path ? " · " + tamanho(d.arquivo_tamanho) : " · Texto"}</p>
+            ${d.descricao ? `<p class="cli-ben">${esc(d.descricao)}</p>` : ""}
+          </div>
+          ${d.arquivo_path ? `<button class="topo-btn doc-baixar" type="button" data-baixar="${d.id}" aria-label="Baixar ${esc(d.titulo)}">${icon("i-download", "ic peq")}</button>` : ""}
+        </article>`).join("")
+        : `<div class="card estado-vazio">${icon("i-folder")}<p>${lista.length ? "Nada encontrado." : "Nenhum documento ainda. Envie os procedimentos, modelos de contrato e procurações do escritório."}</p></div>`;
+      animar(alvo);
+    }
+    const desenhar = async () => {
+      area.innerHTML = esqueleto(4);
+      try { lista = await API.documentos(); }
+      catch (e) { area.innerHTML = erroTela(e); tentarDeNovo(area, desenhar); return; }
+      const cont = (c) => lista.filter((d) => d.categoria === c).length;
+      area.innerHTML = `
+        <nav class="abas abas-cat" aria-label="Categorias">
+          <a href="#/documentos" data-cat="" ${!f.cat ? 'aria-current="page"' : ""}>Todos (${lista.length})</a>
+          ${D.categoriasDoc.map((c) => `<a href="#/documentos" data-cat="${esc(c)}" ${f.cat === c ? 'aria-current="page"' : ""}>${esc(c)} (${cont(c)})</a>`).join("")}
+        </nav>
+        <div class="filtros filtros-linha filtros-busca">${campo("Buscar", `${icon("i-search")}<input type="search" data-busca placeholder="Título, descrição ou arquivo" value="${esc(f.busca)}">`)}</div>
+        <div class="docs"></div>`;
+      area.querySelectorAll("[data-cat]").forEach((a) => a.addEventListener("click", (e) => {
+        e.preventDefault(); f.cat = a.dataset.cat;
+        area.querySelectorAll("[data-cat]").forEach((x) => (x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current")));
+        render();
+      }));
+      area.querySelector("[data-busca]").addEventListener("input", (e) => { f.busca = e.target.value; render(); });
+      area.querySelector(".docs").addEventListener("click", (e) => {
+        const doc = (id) => lista.find((x) => String(x.id) === String(id));
+        const b = e.target.closest("[data-baixar]");
+        if (b) { b.disabled = true; baixar(doc(b.dataset.baixar)).finally(() => { b.disabled = false; }); return; }
+        const card = e.target.closest(".doc");
+        if (card) lerDocumento(doc(card.dataset.id), desenhar);
+      });
+      render();
+    };
+    const novo = app.querySelector("[data-novo]");
+    if (novo) novo.addEventListener("click", () => abrirDocumento(null, desenhar));
     desenhar();
   }
 
@@ -1105,7 +1479,10 @@
     "#/comercial/clientes": { tela: comClientes, pode: "clientes_ver" },
     "#/comercial/metas": { tela: comMetas, pode: "metas_ver" },
     "#/comercial/relatorios": { tela: comRelatorios, pode: "relatorios" },
-    "#/contratos": { tela: contratos, pode: "contratos_ver" },
+    "#/contratos": { tela: () => contratos(false), pode: "contratos_ver" },
+    "#/contratos/gerais": { tela: () => contratos(true), pode: "contratos_ver" },
+    "#/protocolos": { tela: telaProtocolos, pode: "protocolos_ver" },
+    "#/documentos": { tela: telaDocumentos, pode: "documentos_ver" },
     "#/dash": { tela: dashGeral, pode: "dashboard" },
     "#/marketing": { tela: marketing, pode: "marketing" }
   };

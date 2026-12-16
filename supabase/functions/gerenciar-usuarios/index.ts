@@ -9,6 +9,7 @@ const PERMISSOES = [
   "dashboard", "clientes_ver", "clientes_editar", "clientes_apagar",
   "contratos_ver", "contratos_editar", "contratos_apagar",
   "metas_ver", "metas_editar", "relatorios", "marketing",
+  "protocolos_ver", "protocolos_editar", "protocolos_apagar", "documentos_ver", "documentos_editar",
 ];
 const limparPermissoes = (v: unknown) =>
   Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === "string" && PERMISSOES.includes(x)))] : [];

@@ -525,7 +525,7 @@ fieldset:disabled .campo-caixa { opacity: .75; }
 .resumo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .resumo-item { display: grid; gap: 4px; padding: 14px; }
 .resumo-item small { font-size: 12px; color: var(--texto-3); }
-.resumo-item strong { font: 600 19px/1.1 var(--sans); overflow-wrap: anywhere; }
+.resumo-item strong { font: 600 clamp(16px, 5vw, 19px)/1.1 var(--sans); white-space: nowrap; min-width: 0; }
 .contrato { flex-direction: column; align-items: stretch; gap: 0; }
 .contrato-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .contrato .selo { align-self: flex-start; margin-top: 12px; }
@@ -817,3 +817,71 @@ body.sem-rolagem .rodape-link { min-height: 44px; }
   body.sem-rolagem .login-cartao { padding-top: 10px; padding-bottom: 10px; }
   body.sem-rolagem .rodape-link { min-height: 38px; }
 }
+
+/* ---------- Protocolos ---------- */
+.protocolos, .docs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.protocolo { display: flex; flex-direction: column; gap: 0; cursor: pointer; transition: transform .25s var(--ease), border-color .25s, background .25s; }
+.protocolo:hover { transform: translateY(-2px); border-color: var(--linha); background: rgba(48, 13, 30, .85); }
+.protocolo .contrato-cab { align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.protocolo .contrato-cab .cli-nome { flex: 1 1 auto; min-width: 0; }
+.protocolo .contrato-cab .selo { flex: none; max-width: 100%; white-space: nowrap; }
+.protocolo.atrasado { border-color: rgba(242, 160, 160, .45); }
+.prazo {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; margin-top: 12px;
+  padding: 6px 11px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  color: var(--texto-2); background: rgba(247, 241, 230, .06);
+}
+.prazo.proximo { color: var(--amarelo); background: rgba(236, 198, 111, .12); }
+.prazo.vencido { color: var(--vermelho); background: rgba(242, 160, 160, .14); }
+.destaque-alerta { border-color: rgba(236, 198, 111, .45); }
+.destaque-alerta strong { color: var(--amarelo); }
+.destaque-erro { border-color: rgba(242, 160, 160, .5); }
+.destaque-erro strong { color: var(--vermelho); }
+.alerta-prazo {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 12px 16px; min-height: 50px;
+  border-radius: 14px; border: 1px solid rgba(236, 198, 111, .45); background: rgba(236, 198, 111, .1);
+  color: var(--amarelo); text-decoration: none; font-size: 14px;
+}
+.alerta-prazo span { flex: 1; color: var(--creme); }
+.alerta-prazo strong { color: var(--amarelo); }
+
+/* ---------- Documentos ---------- */
+.doc { display: flex; align-items: center; gap: 14px; cursor: pointer; transition: transform .25s var(--ease), border-color .25s, background .25s; }
+.doc:hover { transform: translateY(-2px); border-color: var(--linha); background: rgba(48, 13, 30, .85); }
+.doc-ext {
+  display: grid; place-items: center; flex: none; width: 48px; height: 56px; border-radius: 10px;
+  font: 700 12px/1 var(--sans); letter-spacing: .04em; color: var(--vinho-1);
+  background: linear-gradient(180deg, var(--ouro-claro), var(--ouro));
+}
+.doc-ext.texto { color: var(--ouro); background: rgba(201, 169, 110, .12); border: 1px solid var(--linha); }
+.doc-baixar { position: relative; z-index: 2; color: var(--ouro-claro); }
+.doc-texto {
+  margin-top: 14px; padding: 16px; border-radius: 14px; border: 1px solid var(--linha-suave); background: rgba(16, 4, 9, .45);
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; color: var(--creme);
+}
+.doc-arquivo { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 14px; border-radius: 14px; border: 1px solid var(--linha); background: rgba(16, 4, 9, .45); }
+.doc-arquivo .rel-tit { overflow-wrap: anywhere; }
+.arquivo-caixa {
+  position: relative; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  min-height: 56px; padding: 8px; border: 1.5px dashed var(--linha-forte); border-radius: var(--raio-p);
+  background: var(--campo); cursor: pointer; transition: border-color .2s, background .2s;
+}
+.arquivo-caixa:hover, .arquivo-caixa:focus-within { border-color: var(--ouro-claro); background: rgba(16, 4, 9, .75); }
+.arquivo-caixa input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.arquivo-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--vinho-1); background: var(--ouro);
+}
+.arquivo-nome { flex: 1; min-width: 0; font-size: 14px; color: var(--texto-2); overflow-wrap: anywhere; }
+.abas-cat a { flex: 0 0 auto; }
+
+@media (min-width: 600px) {
+  .protocolos, .docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .protocolos .mais, .protocolos .estado-vazio, .docs .estado-vazio, .contratos .mais { grid-column: 1 / -1; }
+  .filtros-4 { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+  .filtros-busca { grid-template-columns: minmax(0, 420px); }
+}
+@media (min-width: 1024px) {
+  .protocolos, .docs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (hover: none) { .protocolo:hover, .doc:hover { transform: none; } }
